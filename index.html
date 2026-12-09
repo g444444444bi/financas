@@ -5762,7 +5762,7 @@ function fichaExRow(p, day, e, i, tw) {
   return `<div class="f4r"><span class="ord">${i + 1}</span>${demoThumb(e.id)}
    <div class="exi"><button class="lnk exn" data-act="exModal" data-key="${esc(exKey(e.name))}">${esc(e.name)}</button>${e.grp ? `<div class="xs mu">${esc(e.grp)}</div>` : ''}
     <div class="meta"><span><b>${e.sets || '—'} séries × ${repsTxt(e.reps)}</b></span><span>Ref.: ${e.kg ? '<b>' + N(e.kg, 1) + ' kg</b>' : 'não cadastrada'}</span><span>Última registrada: ${last ? '<b>' + N(last.kg, 1) + ' kg</b> · ' + fdate(last.date).slice(0, 5) : 'sem registro'}</span>${e.rest ? `<span>Descanso: <b>${esc(String(e.rest))}</b></span>` : ''}${e.warmup ? `<span>Aquecimento: <b>1×${e.warmup.reps} · ${e.warmup.kg} kg</b></span>` : ''}${e.desde ? `<span>Disponível a partir de ${fdate(e.desde)}</span>` : ''}${e.iso ? `<span>Isometria: <b>${esc(String(e.iso))}</b></span>` : ''}</div>
-    ${e.note ? `<div class="f4nt">${esc(e.note)}</div>` : ''}${e.prog ? `<div class="xs mu mt4">Progressão: ${esc(e.prog)}</div>` : ''}${vmInfoHTML(e.name, true)}</div>
+    ${e.note ? `<div class="f4nt">${esc(e.note)}</div>` : ''}${e.prog ? `<div class="xs mu mt4">Progressão: ${esc(e.prog)}</div>` : ''}${vmInfoHTML(e.name, true)}${vmCoachHTML(e.name, e, null, true)}</div>
    <div class="exs">${ind}<button class="ib" data-act="exPlanEdit" data-pid="${p.id}" data-did="${day.id}" data-id="${e.id}" aria-label="Editar">${ic('pencil', 's')}</button><button class="ib" data-act="exPlanDel" data-pid="${p.id}" data-did="${day.id}" data-id="${e.id}" aria-label="Remover">${ic('trash', 's')}</button></div></div>`;
 }
 function vDia(p, day) {
@@ -5811,7 +5811,7 @@ function vSessFoco(w) {
     <div class="rowf wrap" style="gap:6px">${w.startedAt ? `<span class="chip mu tnum" title="Tempo de treino">${emo('⏱️')} <span id="sessClock">${fmtClock(Date.now() - w.startedAt)}</span></span>` : ''}<button class="btn sm" data-act="sessView" data-v="lista">Ver lista</button><button class="btn sm pri" data-act="finishSess">${ic('check', 's')} Finalizar</button></div></div>
    <div class="fsegs" role="group" aria-label="Progresso do treino">${seg}</div>
    <div class="rowf between mt8 xs mu"><span>Exercício <b class="tx">${i + 1}</b> de ${n}</span><span>${nd} de ${n} concluídos</span></div>
-   <div class="fc-grid"><div>${media}${vmInfoHTML(e.name)}${vmPRHTML(w, e)}${note ? `<div class="fc-note mt12"><b>Observação da ficha</b><div>${esc(note)}</div></div>` : ''}${m.linked ? `<div class="xs mu mt8">${DEMO_CREDIT}</div>` : ''}</div>
+   <div class="fc-grid"><div>${media}${vmInfoHTML(e.name)}${vmNovoPR(w, e)}${vmCoachHTML(e.name, pe, w.id)}${vmRirHTML(w, i)}${note ? `<div class="fc-note mt12"><b>Observação da ficha</b><div>${esc(note)}</div></div>` : ''}${m.linked ? `<div class="xs mu mt8">${DEMO_CREDIT}</div>` : ''}</div>
     <div>${i === 0 && p?.warmup ? `<div class="fc-note mb8"><b>Aquecimento</b><div>${esc(p.warmup)}</div>${ftWarmupHTML(p)}</div>` : ''}<div class="fc-name">${esc(e.name)}</div><div class="lbl">${esc((pe && pe.grp) || e.grp || '')}</div>
      <div class="rowf wrap mt8" style="gap:6px"><span class="chip mu">${pl.sets || sets.length} séries × ${repsTxt(pl.reps)}</span><span class="chip mu">Ref.: ${pl.kg ? N(pl.kg, 1) + ' kg' : 'não cadastrada'}</span><span class="chip azul">Última registrada: ${st.lastLoad ? N(st.lastLoad.kg, 1) + ' kg' : '—'}</span>${e.done ? '<span class="chip ok">Exercício concluído</span>' : sd ? `<span class="chip am">${sd} de ${sets.length} séries</span>` : ''}</div>
      <div class="fsh mt16"><span>Série</span><span>Referência</span><span>Carga (kg)</span><span>Reps</span><span></span></div>${rows}
@@ -6025,7 +6025,7 @@ const PM_CANON = v => Array.isArray(v) ? '[' + v.map(PM_CANON).join(',') + ']'
 const pmHex = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
 const pmH32 = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
 function makePMESP(dep) {
-  const SCHEMA = 1, RD_MAX = 5000, WR_MAX = 2000, OVERLAP = 600000, PAGE = 300, BK_KEEP = 5, BK = 'vg.pmesp.backup.';
+  const SCHEMA = 1, RD_MAX = 12000, WR_MAX = 2000, OVERLAP = 600000, PAGE = 300, BK_KEEP = 5, BK = 'vg.pmesp.backup.';
   const META0 = () => ({ schema: SCHEMA, owner: null, last: 0, maxU: 0, queue: {}, base: {}, quota: { d: '', r: 0, w: 0 }, lastOk: 0 });
   const st = { items: new Map(), meta: META0(), status: dep.persist ? 'local' : 'demo', err: '', busy: false, again: false, ready: false, lastTry: 0 };
   const K = (t, id) => t + '~' + id, now = () => dep.now();
@@ -7672,6 +7672,73 @@ Object.assign(ACT, {
   },
 });
 /* ===== STRAVA-END ===== */
+/* ===== COACH-BEGIN — orientação por exercício: histórico real + recomendação do pacote. Só sugere: nunca altera a ficha nem marca série ===== */
+const vmRnd = (kg, base) => { const st = base >= 20 ? 2.5 : 1; return Math.max(st, Math.round(kg / st) * st); };
+const vmStep = kg => kg >= 20 ? 2.5 : 1;
+function vmRange(reps) { const m = String(reps ?? '').match(/(\d+)\s*(?:[-–a]\s*(\d+))?/); if (!m) return null; const a = +m[1], b = +(m[2] || m[1]); return { lo: Math.min(a, b), hi: Math.max(a, b) }; }
+/* sessões reais do exercício (mesmo exercício ou equivalente), da mais antiga à mais recente */
+function vmSess(key, exclWid, d = D()) {
+  const out = [];
+  d.workouts.forEach(w => { if (w.status === 'andamento' || w.id === exclWid) return; (w.ex || []).forEach(e => { if (!exSameKey(e.key || exKey(e.name), key)) return; const ds = exDone(e).filter(s => !s.warmup); if (ds.length) out.push({ date: w.date, wid: w.id, ds, rir: e.rir, kg: Math.max(...ds.map(s => +s.kg || 0)), reps: Math.max(...ds.map(s => +s.reps || 0)) }); }); });
+  return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+function vmCoach(name, pe, exclWid, d = D()) {
+  const key = exKey(name), iso = vmIsoEx(name) || !!(pe && pe.iso), S0 = vmSess(key, exclWid, d), last = S0[S0.length - 1], pr = vmPR(key, exclWid, d), rf = iso ? null : vmRafa(key, d);
+  const rg = vmRange(pe && pe.reps) || (iso ? null : { lo: 8, hi: 12 }), nSets = +(pe && pe.sets) || (last ? last.ds.length : 3);
+  const isoAlvo = pe && pe.iso ? parseInt(pe.iso) || null : null;
+  const r = { iso, n: S0.length, last, pr, rf, sets: [], warm: '', dica: '', meta: '', pkg: (pe && pe.prog) || '' };
+  if (iso) {
+    const best = pr.iso ? pr.iso.v : null, l = last ? last.reps : null;
+    r.sets = Array.from({ length: nSets }, () => isoAlvo ? `${isoAlvo} s` : l ? `${l} s` : 'tempo do teste');
+    r.warm = l ? `1 sustentação leve de ${Math.max(3, Math.round(l / 2))} s` : '1 sustentação curta (3–5 s) para ajustar a pegada';
+    r.dica = !last ? 'Primeiro registro: anote os segundos de cada série.' : last.rir != null && last.rir <= 1 ? `Na última você ficou no limite (RIR ${last.rir}): repita o mesmo tempo antes de aumentar.` : `Última: ${last.ds.map(s => s.reps + ' s').join(' · ')}. Tente +1 a 2 s em uma série, mantendo a posição correta.`;
+    r.meta = best ? `${best + 2} s (recorde atual ${best} s)` : 'primeiro registro vira o recorde';
+    return r;
+  }
+  const kgL = last ? last.kg : +(pe && pe.kg) || 0;
+  if (!last) {
+    r.sets = Array.from({ length: nSets }, () => `${kgL ? N(kgL, 1) + ' kg' : 'carga leve'} × ${rg.hi}`);
+    r.warm = pe && pe.warmup && pe.warmup.kg ? `1×${pe.warmup.reps || 12} com ${N(pe.warmup.kg, 1)} kg` : '1×12–15 bem leve para aprender o movimento';
+    r.dica = 'Primeiro registro: escolha uma carga que permita completar as repetições com 2 a 3 de sobra (RIR 2–3).';
+    r.meta = 'primeiro registro vira o recorde';
+    return r;
+  }
+  const allTop = last.ds.length >= Math.min(nSets, last.ds.length) && last.ds.every(s => +s.reps >= rg.hi), anyLow = last.ds.some(s => +s.reps < rg.lo), rir = last.rir;
+  let kgN = kgL, why;
+  if (anyLow || rir === 0) { kgN = kgL; why = anyLow ? `uma série ficou abaixo de ${rg.lo} reps` : 'você chegou à falha (RIR 0)'; r.dica = `Mantenha ${N(kgL, 1)} kg: ${why}. Busque ${rg.lo}–${rg.hi} reps em todas as séries antes de subir.`; }
+  else if (allTop && (rir == null || rir >= 2)) { kgN = vmRnd(kgL + vmStep(kgL), kgL); r.dica = `Você fez ${rg.hi}+ reps em todas as séries${rir != null ? ' com RIR ' + rir : ''}: suba para ${N(kgN, 1)} kg e volte a ${rg.lo} reps.`; }
+  else if (allTop) { r.dica = `Topo da faixa com pouca sobra (RIR ${rir}): repita ${N(kgL, 1)} kg e procure fazer com mais controle antes de subir.`; }
+  else { r.dica = `Mantenha ${N(kgL, 1)} kg e some 1 repetição por série até ${rg.hi} em todas; depois suba a carga.`; }
+  r.sets = Array.from({ length: nSets }, (_, i) => { const p = last.ds[i]; const rp = kgN > kgL ? rg.lo : Math.min(rg.hi, (p ? +p.reps : rg.lo) + 1); return `${N(kgN, 1)} kg × ${rp}`; });
+  r.warm = pe && pe.warmup && pe.warmup.kg ? `1×${pe.warmup.reps || 12} com ${N(pe.warmup.kg, 1)} kg` : kgN >= 4 ? `1×12 com ${N(vmRnd(kgN * .5, kgN), 1)} kg + 1×6 com ${N(vmRnd(kgN * .75, kgN), 1)} kg` : '1×12 sem carga';
+  const pk = pr.kg ? pr.kg.v : kgL; r.meta = `${N(vmRnd(pk + vmStep(pk), pk), 1)} kg × ${rg.lo} (recorde atual ${N(pk, 1)} kg)`;
+  return r;
+}
+function vmCoachHTML(name, pe, exclWid, mini) {
+  const c = vmCoach(name, pe, exclWid), L = c.last, u = c.iso ? ' s' : ' kg';
+  if (mini) return `<div class="xs mu mt4">${c.n ? `Feito ${c.n}× · última ${L.ds.map(s => c.iso ? s.reps + ' s' : N(+s.kg || 0, 1) + '×' + s.reps).join(' · ')}` : 'Ainda sem registro'} · próxima meta: ${esc(c.meta)}</div>`;
+  const ev = c.rf && L ? L.kg - c.rf.first.kg : null;
+  const li = (l, v) => v ? `<div class="li"><div class="n">${l}<small>${v}</small></div></div>` : '';
+  return `<div class="vm-coach mt8"><div class="list">
+   ${li('Execuções registradas', c.n ? `${c.n} ${c.n === 1 ? 'vez' : 'vezes'}${L ? ' · última em ' + fdate(L.date) : ''}` : 'nenhuma ainda')}
+   ${L ? li('Última execução', esc(L.ds.map(s => c.iso ? s.reps + ' s' : N(+s.kg || 0, 1) + ' kg × ' + s.reps).join(' · ')) + (L.rir != null ? ` · RIR ${L.rir}` : '')) : ''}
+   ${li('Maior carga e recordes', c.iso ? (c.pr.iso ? `${c.pr.iso.v} s (${fdate(c.pr.iso.date).slice(0, 5)})` : '') : [c.pr.kg && `carga ${N(c.pr.kg.v, 1)} kg (${fdate(c.pr.kg.date).slice(0, 5)})`, c.pr.reps && `${c.pr.reps.v} reps`, c.pr.vol && `volume ${N(c.pr.vol.v, 0)} kg`].filter(Boolean).join(' · '))}
+   ${c.rf ? li('Desde o Programa Rafaela', `${N(c.rf.first.kg, 1)} → ${N(c.rf.last.kg, 1)} kg no programa${ev != null ? ` · hoje ${ev > 0 ? '+' : ''}${N(ev, 1)} kg em relação ao início` : ''}`) : ''}
+   ${li('Aquecimento sugerido', esc(c.warm))}
+   ${li('Carga sugerida por série', esc(c.sets.map((s, i) => `${i + 1}ª ${s}`).join(' · ')))}
+   ${li('Próxima meta de recorde', esc(c.meta))}</div>
+   <div class="fc-note mt8"><b>Dica de progressão</b><div>${esc(c.dica)}</div>${c.pkg ? `<div class="xs mu mt4">Do planejamento: ${esc(c.pkg)}</div>` : ''}</div>
+   <div class="xs mu mt4">Sugestões não alteram a ficha nem contam como séries feitas.</div></div>`;
+}
+/* esforço percebido opcional (RIR = repetições que ainda sobrariam) */
+function vmRirHTML(w, i) {
+  const e = w.ex[i], v = e && e.rir;
+  return `<div class="rowf wrap mt8" style="gap:6px"><span class="xs mu">Esforço percebido (opcional) · repetições de sobra (RIR):</span>${[0, 1, 2, 3, 4].map(x => `<button class="btn sm ${v === x ? 'pri' : ''}" data-act="vmRir" data-i="${i}" data-v="${x}" aria-pressed="${v === x}">${x === 4 ? '4+' : x}</button>`).join('')}</div>`;
+}
+Object.assign(ACT, { vmRir: el => { const d = D(), w = d.workouts.find(x => x.id === S.sessId); if (!w) return; const e = w.ex[+el.dataset.i]; if (!e) return; const v = +el.dataset.v; if (e.rir === v) delete e.rir; else e.rir = v; commit('Esforço percebido'); } });
+/* ===== COACH-END ===== */
+function vmNovoPR(w, e) { const k = e.key || exKey(e.name), pr = vmPR(k, w.id), cur = vmCur(e), novos = cur ? Object.keys(VM_PRL).filter(x => cur[x] > 0 && pr[x] && cur[x] > pr[x].v) : []; return novos.length ? `<div class="chip ok mt8" role="status">${emo('🏆')} Novo recorde de ${novos.map(x => VM_PRL[x][0]).join(', ')}!</div>` : ''; }
+
 
 
 (function boot() {
