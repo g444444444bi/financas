@@ -5677,7 +5677,7 @@ async function demoImport(list) {
       if (head !== 'GIF87a' && head !== 'GIF89a') { R.err.push({ n: f.name, m: 'o arquivo não é um GIF válido' }); continue; }
       const sha = await sha256hex(buf), cur = DEMO_URLS[id], m = DEMO_MAP[id];
       if (cur && cur.sha === sha) { R.ja.push(f.name); continue; }
-      if (cur || (m.sha && m.sha !== sha)) { DEMO_DIV[id] = { f, buf, sha, motivo: cur ? 'já existe outra demonstração neste aparelho' : 'conteúdo diferente do arquivo conferido no índice' }; R.div.push({ id, n: f.name, m: DEMO_DIV[id].motivo }); continue; }
+      if ((cur && !(m.sha && m.sha === sha)) || (m.sha && m.sha !== sha)) { DEMO_DIV[id] = { f, buf, sha, motivo: cur ? 'já existe outra demonstração neste aparelho' : 'conteúdo diferente do arquivo conferido no índice' }; R.div.push({ id, n: f.name, m: DEMO_DIV[id].motivo }); continue; }
       await demoPut(db, id, f, buf, sha); R.imp.push({ id, n: f.name, st: m.st });
     } catch (e) { R.err.push({ n: f.name, m: String(e.message || e) }); }
   }
@@ -5912,7 +5912,7 @@ const DemoSync = (() => {
 
   /* recuperação sob demanda: um arquivo por vez, só do que a tela pede e que não está no aparelho */
   function want(exId) {
-    const m = DEMO_MAP[exId]; if (!m || !m.f || !m.sha || !Cloud.uid || DEMO_URLS[exId] || st.q.includes(exId)) return;
+    const m = DEMO_MAP[exId]; if (!m || !m.f || !m.sha || !Cloud.uid || (DEMO_URLS[exId] && DEMO_URLS[exId].sha === m.sha) || st.q.includes(exId)) return;
     const f = st.fail[exId]; if (f && Date.now() < f.t) return;
     st.q.push(exId); setTimeout(work, 0);
   }
@@ -5935,7 +5935,7 @@ const DemoSync = (() => {
     try {
       if (!(await catalog(false))) { st.q.splice(0).forEach(x => { st.fail[x] = { t: Date.now() + 60000, off: true }; }); return; }
       while (st.q.length) {
-        const id = st.q.shift(), m = DEMO_MAP[id]; if (!m || DEMO_URLS[id]) continue;
+        const id = st.q.shift(), m = DEMO_MAP[id]; if (!m || (DEMO_URLS[id] && DEMO_URLS[id].sha === m.sha)) continue;
         try {
           const meta = st.cat && st.cat[m.sha];
           if (!meta || meta.done !== true || meta.sha !== m.sha) { st.fail[id] = { t: Date.now() + 600000, off: false }; continue; }
@@ -6886,7 +6886,7 @@ function pmTafKpis(w) { const t = w.taf || {}; return `<div class="kpis">${PM_TA
 /* ---------- Dados: pacotes, exportação, backup, sincronização ---------- */
 function pmDadosView(E) {
   const st = E.st, q = E.quota('r'), pk = E.list('pacote').sort(pmBy('importadoEm', -1)), exp = E.get('cfg', 'export');
-  return `<div class="grid"><section class="card s6"><div class="ch"><span class="ttl">Pacotes de conteúdo</span><span class="grow"></span><button class="btn sm pri" data-act="pmImp">${ic('upload', 's')} Importar pacote</button></div><div class="lbl">Aulas, provas e materiais chegam por pacote, sem atualizar o aplicativo. Importar de novo o mesmo pacote não duplica nada; suas respostas e notas nunca são apagadas.</div>
+  return `<div class="grid">${vmAutoCard()}<section class="card s6"><div class="ch"><span class="ttl">Pacotes de conteúdo</span><span class="grow"></span><button class="btn sm pri" data-act="pmImp">${ic('upload', 's')} Importar pacote</button></div><div class="lbl">Aulas, provas e materiais chegam por pacote, sem atualizar o aplicativo. Importar de novo o mesmo pacote não duplica nada; suas respostas e notas nunca são apagadas.</div>
   <div class="list mt8">${pk.map(p => `<div class="li"><div class="n">${esc(p.id)} · rev ${p.rev}<small>${esc(p.tipo || '')}${p.semana ? ' · semana ' + p.semana : ''} · ${sum(Object.values(p.contagens || {}))} itens · importado ${fdate((p.importadoEm || '').slice(0, 10))}</small></div></div>`).join('') || '<div class="lbl">Nenhum pacote importado.</div>'}</div></section>
   <section class="card s6"><div class="ch"><span class="ttl">Exportar para o professor</span></div><div class="lbl">Gera um arquivo com provas, respostas, erros, flashcards, redações, estudo, dúvidas e o resumo físico do Fitness (testes do TAF, corridas, frequência e peso). Nada de outras abas.</div>
   <div class="rowf wrap mt12"><button class="btn sm pri" data-act="pmExport" data-v="tudo">${ic('download', 's')} Tudo</button>${exp ? `<button class="btn sm" data-act="pmExport" data-v="ultima">Desde a última (${fdate(exp.em.slice(0, 10))})</button>` : ''}<button class="btn sm" data-act="pmExport" data-v="7">Últimos 7 dias</button></div></section>
@@ -7066,7 +7066,7 @@ function demoAliasOf(exId) {
     const name = r.e.gif.toLowerCase();
     const first = [...(r.p.warmupDemos || []), ...r.p.days.flatMap(day => day.ex || [])].find(e => e.gif && e.gif.toLowerCase() === name);
     const id = first.id;
-    if (!DEMO_MAP[id] || DEMO_MAP[id].fromProgram) DEMO_MAP[id] = { st: 'c', a: first.gif, f: id, cat: first.name, sha: first.gifSha || '', fromProgram: true };
+    if (!DEMO_MAP[id] || DEMO_MAP[id].fromProgram) { DEMO_MAP[id] = { st: 'c', a: first.gif, f: id, cat: first.name, sha: first.gifSha || '', fromProgram: true }; if (VM_GIF2[id]) Object.assign(DEMO_MAP[id], VM_GIF2[id]); }
     return id;
   }
   return exId;
@@ -7164,13 +7164,13 @@ function ftValidar(m) {
   return { er, av };
 }
 function ftProg(m) {
-  const days = m.dias.map(x => ({ id: x.id || m.id + '-d' + x.wd, wd: +x.wd, name: x.nome, kind: x.kind, ex: (x.ex || []).map(e => ({ id: e.id, name: String(e.nome).trim(), grp: e.grp || '', sets: Math.round(+e.series), reps: e.reps ?? null, kg: e.kg ?? null, desde: e.desde || '', warmup: e.aquecimento || null, rest: e.descanso || '', iso: e.iso || '', prog: e.progressao || '', note: e.obs || '', demo: e.demo && DEMO_MAP[e.demo] ? e.demo : '', gif: e.gif || '', gifSha: e.gifSha || '' })), atv: (x.atividades || []).map(a => ({ nome: a.nome, kind: a.kind || 'cardio', cardio: a.cardio || '', desde: a.desde || '', detalhe: a.detalhe || '' })) }));
+  const days = m.dias.map(x => ({ id: x.id || m.id + '-d' + x.wd, wd: +x.wd, name: x.nome, kind: x.kind, ex: (x.ex || []).map(e => ({ id: e.id, name: String(e.nome).trim(), grp: e.grp || '', sets: Math.round(+e.series), reps: e.reps ?? null, kg: e.kg ?? null, desde: e.desde || '', warmup: e.aquecimento || null, rest: e.descanso || '', iso: e.iso || '', prog: e.progressao || '', note: e.obs || '', demo: e.demo && DEMO_MAP[e.demo] ? e.demo : '', gif: e.gif || '', gifSha: e.gifSha || '' })), atv: (x.atividades || []).map(a => ({ nome: a.nome, kind: a.kind || 'cardio', cardio: a.cardio || '', desde: a.desde || '', detalhe: a.detalhe || '', amb: a.amb || '' })) }));
   if (!days.some(x => x.wd === 0)) days.push({ id: m.id + '-d0', wd: 0, name: 'Descanso', kind: 'descanso', ex: [], atv: [] });
   return { id: m.id, name: m.nome, pro: m.profissional || '', start: m.inicio, end: m.fim, goal: m.objetivo || '', notes: m.obs || '', warmup: m.aquecimento || '',
     warmupDemos: (m.demonstracoesAquecimento || []).map(e => ({ id: e.id, name: e.nome, gif: e.gif || '', gifSha: e.gifSha || '', credit: e.credito || '' })),
     exceptions: m.excecoes || {}, days, src: 'cowork', rev: +m.rev || 1 };
 }
-async function ftImport(m) {
+async function ftImport(m, o = {}) {
   const v = ftValidar(m); if (v.er.length) { openHTML(`<div class="dh"><div><h3>Programa não importado</h3><p>Nada foi alterado.</p></div><button class="ib" data-close aria-label="Fechar">${ic('x')}</button></div><div class="db"><ul class="sm">${v.er.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div class="df"><button class="btn pri" data-close>Fechar</button></div>`); return { ok: false, erros: v.er }; }
   const d = D(), cur = d.programs.find(p => p.id === m.id), np = ftProg(m), nEx = np.days.reduce((s, x) => s + x.ex.length, 0);
   if (cur && (cur.src !== 'cowork' || np.rev <= (cur.rev || 1))) {
@@ -7178,7 +7178,7 @@ async function ftImport(m) {
     return { ok: cur.src === 'cowork', id: cur.id, ignorado: true };
   }
   const txt = `${cur ? 'Atualiza o programa existente (rev ' + (cur.rev || 1) + ' → ' + np.rev + '). Treinos já registrados e o histórico não mudam.' : 'Cria um programa novo. O programa anterior e todos os treinos anteriores continuam intactos.'} ${np.days.filter(x => x.kind !== 'descanso').length} dias de treino, ${nEx} exercícios, ${progPeriod(np)}.${v.av.length ? ' Avisos: ' + v.av.join(' ') : ''} Um backup é feito antes.`;
-  if (!await confirmBox({ title: 'Importar ' + np.name + '?', text: txt, ok: cur ? 'Atualizar programa' : 'Importar programa', danger: false })) return { ok: false, cancelado: true };
+  if (!o.auto && !await confirmBox({ title: 'Importar ' + np.name + '?', text: txt, ok: cur ? 'Atualizar programa' : 'Importar programa', danger: false })) return { ok: false, cancelado: true };
   if (D() !== d || d.programs.find(p => p.id === np.id) !== cur) return { ok: false, conflito: true };
   Backup.snap('Antes de importar o programa ' + np.name);
   if (cur) { const keep = { closed: cur.closed }; Object.assign(cur, np); if (keep.closed) cur.closed = keep.closed; } else d.programs.push(np);
@@ -7261,7 +7261,7 @@ const vmIsoEx = n => /isometria|suspens|prancha/i.test(n || '');
 const VM_INFO = [
   [/graviton/, 'Dorsais e bíceps', 'Antebraços, trapézio inferior, romboides e core', 'Força para sustentar o queixo acima da barra com assistência: base da isometria do TAF.', 'Pegada pronada, queixo acima da barra, escápulas para baixo; mantenha sem balançar.'],
   [/dois angulos/, 'Dorsais e bíceps', 'Antebraços, ombros e core', 'Sustentação em ângulos diferentes para segurar mais tempo a posição do edital.', 'Sustente com cotovelos a 90° e depois com o queixo acima da barra; desça controlando.'],
-  [/isometria/, 'Dorsais e bíceps', 'Antebraços (pegada), ombros e core', 'Treina a posição exata da prova de isometria na barra (índice: 7 s).', 'Pegada pronada, queixo acima da barra sem apoiar, corpo parado. Registre os segundos no campo de repetições.'],
+  [/isometria/, 'Dorsais e bíceps', 'Antebraços (pegada), ombros e core', 'Treina a posição exata da prova de isometria na barra (índice: 7 s).', 'Queixo acima da barra, pegada pronada na largura dos ombros, sem movimentar quadril e pernas; o avaliador encerra aos 7 s. Registre os segundos no campo de repetições.'],
   [/barra negativa/, 'Dorsais e bíceps', 'Antebraços, romboides e core', 'Força excêntrica de puxada, que transfere para a sustentação na barra.', 'Comece com o queixo acima da barra (com apoio) e desça devagar, cerca de 5 s, até estender os braços.'],
   [/suspens.*ativa/, 'Trapézio inferior, romboides e dorsais', 'Antebraços e pegada', 'Ativa as escápulas e melhora o controle na barra.', 'Pendurada com braços estendidos, leve os ombros para baixo e para trás sem dobrar os cotovelos.'],
   [/suspens/, 'Flexores dos dedos e antebraços (pegada)', 'Dorsais e ombros', 'Resistência de pegada para a isometria.', 'Pendure-se com braços estendidos e ombros relaxados; solte com segurança. Registre os segundos.'],
@@ -7337,19 +7337,19 @@ function vmResumo(p, d = D()) {
   const rows = Object.values(ex).filter(o => o.h.length).map(o => { const L = o.h.filter(x => x.kg > 0), f = L[0], l = L[L.length - 1], mx = L.length ? Math.max(...L.map(x => x.kg)) : 0;
     return { ...o, n: o.h.length, first: f, last: l, max: mx, pct: f && l && f.kg > 0 ? (l.kg - f.kg) / f.kg * 100 : null, reps: Math.max(0, ...o.h.map(x => x.bestReps)), vol: r2(sum(o.h.map(x => x.vol))), maxVol: Math.max(0, ...o.h.map(x => x.vol)) }; })
     .sort((x, y) => y.n - x.n);
-  return { p, fim, ws: ws.length, mus: mus.length, fut: ws.filter(w => w.type === 'futevolei').length, cardio: ws.filter(w => w.type === 'cardio').length, porSemana: r2(ws.length / semanas), a, rows, vol: r2(sum(mus.map(wVolume))) };
+  return { p, fim, ws: ws.length, mus: mus.length, fut: ws.filter(w => w.type === 'futevolei').length, outros: ws.filter(w => w.type === 'outro' && !w.taf).length, cardio: ws.filter(w => w.type === 'cardio').length, porSemana: r2(ws.length / semanas), a, rows, vol: r2(sum(mus.map(wVolume))) };
 }
-function vmResumoSnap(p, d) { const r = vmResumo(p, d); return { geradoEm: todayISO(), inicio: p.start, fim: r.fim, treinos: r.ws, academia: r.mus, futevolei: r.fut, cardio: r.cardio, porSemana: r.porSemana, aderencia: r.a.pct, volume: r.vol, exercicios: r.rows.map(x => ({ nome: x.name, sessoes: x.n, primeira: x.first ? x.first.kg : null, ultima: x.last ? x.last.kg : null, maior: x.max, pct: x.pct == null ? null : Math.round(x.pct), reps: x.reps })) }; }
+function vmResumoSnap(p, d) { const r = vmResumo(p, d); return { geradoEm: todayISO(), inicio: p.start, fim: r.fim, treinos: r.ws, academia: r.mus, futevolei: r.fut, funcional: r.outros, cardio: r.cardio, porSemana: r.porSemana, aderencia: r.a.pct, volume: r.vol, exercicios: r.rows.map(x => ({ nome: x.name, sessoes: x.n, primeira: x.first ? x.first.kg : null, ultima: x.last ? x.last.kg : null, maior: x.max, pct: x.pct == null ? null : Math.round(x.pct), reps: x.reps })) }; }
 function vmConcluidosHTML() {
   const d = D(), L = sortedProgs(d).filter(p => progStatus(p) === 'concluido'); if (!L.length) return '';
-  return `<section class="card s12"><div class="rowf between mb8"><span class="ttl">Programas concluídos</span></div><div class="list">${L.map(p => { const r = vmResumo(p, d); return `<div class="li"><div class="n"><b class="fw6">${esc(p.name)}</b><small>${fdate(p.start)} a ${fdate(r.fim)} · ${r.ws} treinos · aderência ${r.a.pct}% · ${r.rows.length} exercícios com carga</small></div><button class="btn sm" data-act="vmResumo" data-id="${p.id}">Ver resumo</button></div>`; }).join('')}</div></section>`;
+  return `<section class="card s12"><div class="rowf between mb8"><span class="ttl">Programas concluídos</span></div><div class="list">${L.map(p => { const r = vmResumo(p, d); return `<div class="li"><div class="n"><b class="fw6">${esc(p.name)}</b><small>${fdate(p.start)} a ${fdate(r.fim)} · ${r.ws} treinos (${r.mus} musculação, ${r.fut} futevôlei${r.outros ? ', ' + r.outros + ' funcional' : ''}) · aderência ${r.a.pct}% · ${r.rows.length} exercícios com carga</small></div><button class="btn sm" data-act="vmResumo" data-id="${p.id}">Ver resumo</button></div>`; }).join('')}</div></section>`;
 }
 function vmResumoModal(id) {
   const d = D(), p = d.programs.find(x => x.id === id); if (!p) return; const r = vmResumo(p, d), k = (l, n, u = '') => `<div class="kpi"><div class="l">${l}</div><div class="n">${n}<small>${u}</small></div></div>`;
   const charts = r.rows.filter(x => x.h.filter(y => y.kg > 0).length > 1).slice(0, 8).map(x => `<div class="s6"><div class="lbl">${esc(x.name)}</div>${lineChart(x.h.filter(y => y.kg > 0).map(y => ({ l: fdate(y.date).slice(0, 5), v: y.kg })), { h: 120, color: 'var(--g-fitness)', fmt: q => N(q, 1) })}</div>`).join('');
   const evo = r.rows.filter(x => x.pct != null);
   openHTML(`<div class="dh"><div><h3>${esc(p.name)}</h3><p>Resumo permanente · ${fdate(p.start)} a ${fdate(r.fim)}${p.pro ? ' · ' + esc(p.pro) : ''}</p></div><button class="ib" data-close aria-label="Fechar">${ic('x')}</button></div><div class="db">
-  <div class="kpis">${k('Treinos realizados', r.ws)}${k('Academia', r.mus)}${k('Futevôlei', r.fut)}${k('Frequência', N(r.porSemana, 1), '/sem.')}${k('Aderência', r.a.pct, '%')}${k('Volume total', N(r.vol, 0), ' kg')}</div>
+  <div class="kpis">${k('Treinos realizados', r.ws)}${k('Academia', r.mus)}${k('Futevôlei', r.fut)}${r.outros ? k('Funcional / outros', r.outros) : ''}${k('Frequência', N(r.porSemana, 1), '/sem.')}${k('Aderência', r.a.pct, '%')}${k('Volume total', N(r.vol, 0), ' kg')}</div>
   ${evo.length ? `<div class="mk">Evolução de carga (primeira → última)</div><div class="mt8">${barChart(evo.map(x => ({ l: x.name.slice(0, 14), v: Math.max(0, Math.round(x.pct)) })), { h: 160, fmt: v => v + '%' })}</div>` : ''}
   <div class="mk">Exercícios</div><div class="tbl-w mt8"><table class="tbl"><thead><tr><th>Exercício</th><th class="r">Sessões</th><th class="r">Primeira</th><th class="r">Última</th><th class="r">Maior (PR)</th><th class="r">Evolução</th><th class="r">Melhor série</th><th class="r">Volume</th></tr></thead><tbody>${r.rows.map(x => `<tr><td><button class="lnk" data-act="exModal" data-key="${esc(exKey(x.name))}">${esc(x.name)}</button></td><td class="r tnum">${x.n}</td><td class="r tnum">${x.first ? N(x.first.kg, 1) + ' kg' : '—'}</td><td class="r tnum">${x.last ? N(x.last.kg, 1) + ' kg' : '—'}</td><td class="r tnum">${x.max ? N(x.max, 1) + ' kg' : '—'}</td><td class="r tnum">${x.pct == null ? '—' : (x.pct > 0 ? '+' : '') + N(x.pct, 0) + '%'}</td><td class="r tnum">${x.reps || '—'}</td><td class="r tnum">${N(x.vol, 0)}</td></tr>`).join('')}</tbody></table></div>
   ${charts ? `<div class="mk">Gráficos de carga</div><div class="grid mt8">${charts}</div>` : ''}
@@ -7363,7 +7363,7 @@ const VM_AMBL = { parque: 'Parque (externo)', esteira: 'Esteira (interno)', 'est
 function vmMigrar() {
   if (isDemo() || !Cloud.engine || !(Cloud.engine.st.rev > 0)) return false;
   const d = Store.real, s = d.seeds || (d.seeds = {}), taf = d.programs.find(p => p.id === 'prog-taf27'), rafa = d.programs.find(p => p.id === 'prog-rafaela');
-  if (!taf || (s.vmTaf1 && (s.vmRafa1 || !rafa))) return false;
+  if (!taf || (s.vmTaf1 && (!rafa || (s.vmRafa1 && s.vmRafa2)))) return false;
   Backup.snap('Antes de renomear as fichas TAF e encerrar o programa anterior');
   if (!s.vmTaf1) {
     taf.days.forEach(x => { if (VM_NOMES[x.id]) x.name = VM_NOMES[x.id]; (x.atv || []).forEach(a => { if (a.kind === 'cardio' && /caminhada|corrida/i.test(a.nome) && VM_AMB[x.id] && !a.amb) a.amb = VM_AMB[x.id]; }); });
@@ -7377,6 +7377,7 @@ function vmMigrar() {
     if (!rafa.closed) rafa.closed = fim;
     rafa.resumo = vmResumoSnap(rafa, d); s.vmRafa1 = Date.now();
   }
+  if (rafa && !s.vmRafa2) { rafa.resumo = vmResumoSnap(rafa, d); s.vmRafa2 = Date.now(); }
   commit('Programas atualizados'); return true;
 }
 setInterval(() => { try { vmMigrar(); } catch (e) { } }, 4000);
@@ -7385,7 +7386,7 @@ const VM_ME = { diasSemana: 5, minDia: 90, questoesDia: 30, revisarErros: true, 
 const VM_MF = { musculacao: 4, cardio: 3, futevoleiDias: [5, 6], natacaoDesde: '2027-01-11', descanso: 0 };
 function vmMetas(E, t, base) {
   const pk = E.get('metas', t), us = E.get('cfg', 'metas-' + t), rp = E.rec('metas', t), ru = E.rec('cfg', 'metas-' + t);
-  const b = { ...base, ...(pk || {}) }; return us && (!rp || (ru && ru.u >= rp.u)) ? { ...b, ...us } : b;
+  const pkNew = pk && (!us || !ru || (rp && rp.u > ru.u)); return pkNew ? { ...base, ...(us || {}), ...pk } : { ...base, ...(pk || {}), ...(us || {}) };
 }
 function vmEstudo(E = PMe(), T = pmT()) {
   const M = vmMetas(E, 'estudo', VM_ME), ws = weekStart(T), wk = x => x >= ws && x <= dateAdd(ws, 6), ev = pmEventos(E);
@@ -7403,9 +7404,9 @@ function vmEstudo(E = PMe(), T = pmT()) {
   const semanas = []; for (let i = 5; i >= 0; i--) { const s0 = dateAdd(ws, -7 * i), s1 = dateAdd(s0, 6), e2 = ev.filter(e => { const dt = String(e.data || '').slice(0, 10); return dt >= s0 && dt <= s1; }); semanas.push({ l: fdate(s0).slice(0, 5), min: Math.round(sum(Object.keys(dayMin).filter(x => x >= s0 && x <= s1).map(x => dayMin[x]))), pct: e2.length ? Math.round(e2.filter(e => e.certa).length / e2.length * 100) : null }); }
   return { M, dias, minHoje: Math.round(dayMin[T] || 0), qHoje: qDia[T] || 0, pctW, errosPend, red, sim, sab, semanas, domingoFeito: !!E.get('cfg', 'domingo-' + ws), ws };
 }
-function vmFisico(d = D(), T = todayISO()) {
+function vmFisico(d = D(), T = todayISO(), E = PMe()) {
   const ws = weekStart(T), wk = w => w.date >= ws && w.date <= dateAdd(ws, 6) && w.status !== 'andamento', W = d.workouts.filter(wk);
-  return { M: VM_MF, mus: W.filter(w => w.type === 'musculacao').length, cardio: W.filter(w => w.type === 'cardio').length, fut: W.filter(w => w.type === 'futevolei').length, nat: W.filter(w => /nata/i.test(w.kind || w.name || '')).length, dom: W.filter(w => parseD(w.date).getDay() === 0).length };
+  return { M: vmMetas(E, 'fisicas', VM_MF), mus: W.filter(w => w.type === 'musculacao').length, cardio: W.filter(w => w.type === 'cardio').length, fut: W.filter(w => w.type === 'futevolei').length, nat: W.filter(w => /nata/i.test(w.kind || w.name || '')).length, dom: W.filter(w => parseD(w.date).getDay() === 0).length };
 }
 const vmBar = (l, v, m, u = '') => `<div class="li"><div class="n">${l}<small>${N(v, 0)}${u} de ${N(m, 0)}${u}</small>${pbar(m ? Math.min(100, v / m * 100) : 0, 't')}</div><div class="v">${v >= m ? '✓' : ''}</div></div>`;
 function vmMetasView(E) {
@@ -7432,7 +7433,7 @@ function vmMetasForm() {
     onSubmit(v) { E.put('cfg', 'metas-estudo', { id: 'metas-estudo', diasSemana: clamp(Math.round(+v.diasSemana || 5), 1, 7), minDia: Math.max(10, Math.round(+v.minDia || 90)), questoesDia: Math.max(0, Math.round(+v.questoesDia || 0)), redacoesSemana: Math.max(0, Math.round(+v.redacoesSemana || 0)), simuladoHora: v.simuladoHora || '15:00', acertoAlvo: clamp(Math.round(+v.acertoAlvo || 70), 0, 100), acertoFinal: clamp(Math.round(+v.acertoFinal || 85), 0, 100) }); render(); toast('Metas salvas'); } });
 }
 function vmFisicoCard(E) {
-  const f = vmFisico(), d = D(), T = pmT(), ref = pmTafRef(E), tests = pmTafTests(d);
+  const f = vmFisico(D(), pmT(), E), d = D(), T = pmT(), ref = pmTafRef(E), tests = pmTafTests(d);
   const best = m => { let b = null; tests.forEach(w => { const v = w.taf[m.k]; if (v == null || v === '' || !isFinite(+v)) return; if (b == null || (m.sent === 'maior' ? +v > b : +v < b)) b = +v; }); return b; };
   return `<section class="card s12"><div class="ch"><span class="ttl">Metas físicas da semana</span></div><div class="grid mt8"><div class="s6"><div class="list">
    ${vmBar('Musculação', f.mus, f.M.musculacao)}${vmBar('Sessões cardiovasculares', f.cardio, f.M.cardio)}
@@ -7458,7 +7459,7 @@ function vgPainelDia() {
   const pend = pmPendencias(E, T).filter(p => !p.fech && p.prazo && p.prazo <= dateAdd(T, 7)), docs = pmDocumentos(E).filter(x => x.exig === 'obrigatorio' && !['Pronto', 'Enviado', 'Confirmado', 'Não se aplica'].includes(x.st)).length;
   const pg = progForDate(T, d), day = pg && progDay(pg, wd, T), tw = d.workouts.filter(w => w.date === T && w.status !== 'andamento'), cur = inProgress(d), atv = ftAtv(day, T);
   const lastTaf = pmTafTests(d).pop(), tafDue = !lastTaf || daysBetween(lastTaf.date, T) >= 14;
-  const r = vmEstudo(E, T), f = vmFisico(d, T);
+  const r = vmEstudo(E, T), f = vmFisico(d, T, E);
   const feitos = its.filter(i => i.feito).length + (tw.length ? 1 : 0), total = its.length + (day && day.kind !== 'descanso' && wd !== 0 ? 1 : 0);
   const prox = []; for (let i = 1; i <= 3; i++) { const dt = dateAdd(T, i), n = pmDiaItens(E, dt).length, dy = pg && progDay(pg, parseD(dt).getDay(), dt); prox.push(`<div class="li"><div class="n">${WDL[parseD(dt).getDay()]}, ${fdate(dt).slice(0, 5)}<small>${n} atividade(s) de estudo${dy ? ' · ' + esc(dy.name) : ''}</small></div></div>`); }
   const treino = wd === 0 ? `<div class="li"><span class="emo m" aria-hidden="true">🌙</span><div class="n">Descanso físico<small>Domingo</small></div></div>`
@@ -7487,6 +7488,74 @@ Object.assign(ACT, {
 });
 if (!PM_TYPES.includes('metas')) PM_TYPES.push('metas');
 if (!PM_SUBS.desempenho.some(x => x[0] === 'metas')) PM_SUBS.desempenho.unshift(['metas', 'Metas']);
+/* --- T-011: GIFs revisados (mesmo exercício, arquivo novo; o anterior continua guardado) --- */
+const VM_GIF2 = {
+  'taf27-a-1': { a: 'taf27-isometria-graviton-v2.gif', sha: '970c1a104081a8cc48178fcd4412a5f2f7e20977eebbaeca45a8bf6c69bd9517' },
+  'taf27-d-1': { a: 'taf27-isometria-dois-angulos-v2.gif', sha: 'f1335c8f15d8dfc827e960aa0d9547dde5daa01e7cf60e175fdb105585f61855' },
+};
+/* --- Importação automática da pasta de pacotes do Cowork (Chrome no Mac; a pasta fica só neste aparelho) ---
+   Regras: só JSON; revisão igual ou menor que a instalada = ignorado; backup antes de cada importação; nada é apagado. */
+const VmAuto = (() => {
+  const K = 'gv-auto-pacotes', st = { h: null, perm: '', last: null, run: false };
+  const ok = () => typeof window.showDirectoryPicker === 'function';
+  const db = () => new Promise((res, rej) => { const r = indexedDB.open(K, 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  async function kv(k, v) { const d = await db(); try { return await new Promise((res, rej) => { const t = d.transaction('h', v === undefined ? 'readonly' : 'readwrite'), s = t.objectStore('h'), q = v === undefined ? s.get(k) : s.put(v, k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } finally { d.close(); } }
+  async function load() { if (!ok() || st.h) return; try { st.h = await kv('dir') || null; st.last = await kv('last') || null; if (st.h) st.perm = await st.h.queryPermission({ mode: 'read' }); } catch (e) { } }
+  async function pick() {
+    if (!ok()) return toast('Este navegador não permite escolher pasta. Use o Chrome no Mac.');
+    try { st.h = await window.showDirectoryPicker({ id: 'cowork-pacotes', mode: 'read' }); await kv('dir', st.h); st.perm = 'granted'; await scan(true); } catch (e) { if (e.name !== 'AbortError') toast('Pasta não selecionada.'); }
+  }
+  function kind(o) {
+    if (o && Array.isArray(o.dias) && /^prog-/.test(o.id || '')) return 'programa';
+    if (o && o.id && o.rev && o.itens && typeof o.itens === 'object') return 'pacote';
+    return '';
+  }
+  async function scan(gesture) {
+    if (st.run || isDemo() || !Cloud.uid || !(Cloud.engine && Cloud.engine.st.rev > 0)) return;
+    await load(); if (!st.h) return;
+    if (st.perm !== 'granted') { if (!gesture) return; st.perm = await st.h.requestPermission({ mode: 'read' }); if (st.perm !== 'granted') return; }
+    st.run = true; const R = { at: new Date().toISOString(), imp: [], ign: [], err: [] };
+    try {
+      const fs = [];
+      for await (const [n, h] of st.h.entries()) if (h.kind === 'file' && /\.json$/i.test(n)) fs.push([n, h]);
+      fs.sort((a, b) => a[0].localeCompare(b[0], 'pt', { numeric: true }));
+      const E = PMe(), best = {};
+      for (const [n, h] of fs) {
+        let o; try { const f = await h.getFile(); if (f.size > 8 * 1048576) throw new Error('arquivo grande demais'); o = JSON.parse(await f.text()); } catch (e) { R.err.push(n + ': ' + (e.message || e)); continue; }
+        const k = kind(o); if (!k) continue;
+        const key = k + ':' + o.id, rv = +o.rev || 0; if (!best[key] || rv > best[key].rv) { if (best[key]) R.ign.push(best[key].n + ' (há revisão mais nova na pasta)'); best[key] = { n, o, k, rv }; } else R.ign.push(n + ' (há revisão mais nova na pasta)');
+      }
+      for (const { n, o, k, rv } of Object.values(best)) {
+        try {
+          if (k === 'programa') {
+            const cur = D().programs.find(p => p.id === o.id);
+            if (cur && rv <= (cur.rev || 1)) { R.ign.push(`${n} (rev ${rv}; instalada rev ${cur.rev || 1})`); continue; }
+            const r = await ftImport(o, { auto: true }); (r && r.ok && !r.ignorado ? R.imp : R.err).push(`${n} (rev ${rv})${r && r.ok ? '' : ': não importado'}`);
+          } else {
+            const v = await pmValidar(o, E); if (!v.ok) { R.err.push(n + ': ' + (v.erros || []).slice(0, 2).join('; ')); continue; }
+            const pv = pmPrevia(o, E); if (pv.jaImportado) { R.ign.push(`${n} (rev ${rv}; instalada rev ${pv.revAtual})`); continue; }
+            const ap = await pmAplicar(o, E, new Date().toISOString()); if (!ap || ap.ok === false) { R.err.push(n + ": não importado"); continue; } R.imp.push(`${n} (rev ${rv}: ${pv.novos} novos, ${pv.atual} atualizados)`);
+          }
+        } catch (e) { R.err.push(n + ': ' + (e.message || e)); }
+      }
+    } catch (e) { R.err.push(String(e.message || e)); }
+    finally { st.run = false; st.last = R; try { await kv('last', R); } catch (e) { } render(); }
+    if (R.imp.length) toast(R.imp.length + ' pacote(s) do Cowork importado(s).');
+    return R;
+  }
+  setTimeout(() => setInterval(() => { if (document.visibilityState === 'visible') scan(false); }, 60000), 15000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => scan(false), 3000); });
+  return { st, ok, load, pick, scan };
+})();
+function vmAutoCard() {
+  if (!VmAuto.ok()) return '';
+  const s = VmAuto.st, L = s.last; if (!s.h && !s.loaded) { s.loaded = true; VmAuto.load().then(() => render()); }
+  const lst = (t, a) => a && a.length ? `<div class="xs mt4"><b>${t}</b><br>${a.slice(0, 8).map(esc).join('<br>')}</div>` : '';
+  return `<section class="card s6"><div class="ch"><span class="ttl">Pasta do Cowork</span><span class="grow"></span>${s.h ? `<button class="btn sm pri" data-act="vmAutoScan">${ic('cloud', 's')} Verificar agora</button>` : ''}<button class="btn sm" data-act="vmAutoPick">${s.h ? 'Trocar pasta' : 'Escolher pasta'}</button></div>
+  <div class="lbl">${s.h ? `Pasta <b>${esc(s.h.name)}</b>${s.perm === 'granted' ? ' · verificada a cada minuto com o app aberto' : ' · toque em Verificar agora para liberar a leitura'}` : 'Escolha a pasta de pacotes do Cowork. O app importa sozinho os pacotes novos: confere a revisão, faz backup antes e ignora o que já está instalado.'}</div>
+  ${L ? `<div class="sm mt8">Última verificação ${fdate(L.at.slice(0, 10))} ${L.at.slice(11, 16)}: ${L.imp.length} importado(s), ${L.ign.length} já instalado(s)${L.err.length ? `, <b class="warn">${L.err.length} com erro</b>` : ''}.</div>${lst('Importados', L.imp)}${lst('Erros', L.err)}` : ''}</section>`;
+}
+Object.assign(ACT, { vmAutoPick: () => VmAuto.pick(), vmAutoScan: () => VmAuto.scan(true) });
 /* ===== VIDA-MELHORIAS-END ===== */
 
 (function boot() {
