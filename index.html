@@ -7584,7 +7584,10 @@ let ST_C = { k: '', v: null };
 function stAll(E = PMe()) {
   const L = E.list('strava'), k = L.map(m => m.id + ':' + (m.em || '')).join('|');
   if (ST_C.k === k && ST_C.v) return ST_C.v;
-  const v = L.flatMap(m => m.itens || []).sort((a, b) => a.start < b.start ? -1 : 1); ST_C = { k, v }; return v;
+  const raw = L.flatMap(m => m.itens || []).sort((a, b) => a.start < b.start ? -1 : 1), v = [], dup = [];
+  /* cópias do próprio Strava (mesmo esporte e início com até 2 min): conta só a mais longa; o dado bruto continua guardado */
+  raw.forEach(a => { const j = v.findIndex(x => x.sport === a.sport && Math.abs(Date.parse(x.start) - Date.parse(a.start)) <= 120000); if (j < 0) v.push(a); else if ((a.movingSec || 0) > (v[j].movingSec || 0)) { dup.push(v[j]); v[j] = a; } else dup.push(a); });
+  ST_C = { k, v, dup }; return v;
 }
 /* vínculo com o registro manual (o manual nunca é alterado): mesmo tipo e mesma data; com horário dos dois lados, ±10 min */
 function stLinks(d = D(), E = PMe()) {
@@ -7595,7 +7598,7 @@ function stLinks(d = D(), E = PMe()) {
   const wMin = w => stHM(w.time) ?? (w.startedAt ? (() => { const t = new Date(w.startedAt); return t.getHours() * 60 + t.getMinutes(); })() : null);
   const pass = strict => A.forEach(a => {
     if (m[a.id]) return; const t = stTipo(a), am = stHM(a.time);
-    const c = (byDate[a.date] || []).filter(w => !used.has(w.id) && (w.type === t || (t === 'outro' && w.type === 'outro')));
+    const c = (byDate[a.date] || []).filter(w => !used.has(w.id) && (w.type === t || w.type === 'outro' || (!strict && /^outro$/i.test(w.name || ''))));
     let best = null, bd = 1e9;
     c.forEach(w => { const wm = wMin(w), df = am != null && wm != null ? Math.abs(am - wm) : null; if (strict ? (df != null && df <= 10 && df < bd) : (df == null || c.length === 1) && !best) { best = w; bd = df ?? 0; } });
     if (best && !strict && A.filter(x => x.date === a.date && stTipo(x) === t && !m[x.id]).length > 1) best = null;
@@ -7644,7 +7647,7 @@ function stView() {
   const cal = d30.reduce((t, a) => t + (a.calories || 0), 0);
   const best = r.runs.length ? r.runs.reduce((b, a) => a.secPerKm < b.secPerKm ? a : b) : null, last = r.runs[r.runs.length - 1];
   const head = `<section class="card s12"><div class="ch"><span class="ttl">Strava</span><span class="grow"></span><button class="btn sm pri" data-act="stSync">${ic('cloud', 's')} Sincronizar agora</button></div>
-   <div class="lbl">${A.length ? `${A.length} atividades · ${Object.keys(L).length} vinculadas a registros do app · ${A.length - Object.keys(L).length} só no Strava` : 'Nenhuma atividade recebida ainda.'}${em ? ` · última sincronização ${fdate(em.slice(0, 10))} ${new Date(em).toTimeString().slice(0, 5)}` : ''}</div>
+   <div class="lbl">${A.length ? `${A.length} atividades · ${Object.keys(L).length} vinculadas a registros do app · ${A.length - Object.keys(L).length} só no Strava${(ST_C.dup || []).length ? ` · ${ST_C.dup.length} cópia(s) duplicada(s) no próprio Strava ignorada(s)` : ''}` : 'Nenhuma atividade recebida ainda.'}${em ? ` · última sincronização ${fdate(em.slice(0, 10))} ${new Date(em).toTimeString().slice(0, 5)}` : ''}</div>
    <div class="xs mt4" style="color:var(--mu)">O conector do Mac busca no Strava de hora em hora (só leitura; credenciais no Chaveiro). ${auto ? 'Este aparelho recebe pela Pasta do Cowork.' : 'Os dados chegam aqui pela nuvem.'} Atividades vinculadas não contam duas vezes; o registro manual nunca é alterado.</div></section>`;
   if (!A.length) return `<div class="grid">${head}</div>`;
   const kpis = `<section class="card s12"><div class="ch"><span class="ttl">Últimos 30 dias</span></div><div class="kpis mt8" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">
