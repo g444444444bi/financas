@@ -5573,7 +5573,7 @@ const DEMO_BASE = window.__PREVIA ? '/demos/' : '';
 function demoOf(exId) {
   exId = demoAliasOf(exId);
   const m = exId && DEMO_MAP[exId]; if (!m) return { st: 'n', id: exId };
-  const ok = (UI.demoOk || {})[exId], loc = DEMO_URLS[exId], srv = !!(DEMO_BASE && m.f), avail = !!(loc || srv);
+  const ok = (UI.demoOk || {})[exId], cached = DEMO_URLS[exId], loc = m.fromProgram && m.sha && cached?.sha !== m.sha ? null : cached, srv = !!(DEMO_BASE && m.f), avail = !!(loc || srv);
   if (!loc && !srv && m.f) DemoSync.want(exId);
   const linked = avail && (m.st === 'c' || (m.st === 'v' && ok === 'ok'));
   const b = srv ? DEMO_BASE : '';
@@ -5582,7 +5582,11 @@ function demoOf(exId) {
 }
 /** exercício do programa (e o dia) a partir do id */
 function progExById(id, d = D()) {
-  for (const p of d.programs) for (const day of p.days || []) { const e = (day.ex || []).find(x => x.id === id); if (e) return { p, day, e }; }
+  for (const p of d.programs) {
+    for (const day of p.days || []) { const e = (day.ex || []).find(x => x.id === id); if (e) return { p, day, e }; }
+    const e = (p.warmupDemos || []).find(x => x.id === id && x.gif);
+    if (e) return { p, day: { name: 'Aquecimento' }, e };
+  }
   return null;
 }
 /** exercício da sessão → exercício do programa (pelo dia vinculado; o nome nunca é alterado) */
@@ -5733,7 +5737,7 @@ function demoModal(id, check) {
    ${check ? `<div class="sess mt12" style="border-color:var(--ambar)"><span class="chip am">Variação — confira antes de vincular</span><div class="sm mt8">Exercício na sua ficha: <b>${esc(r.e.name)}</b></div><div class="sm mt4">Demonstração disponível: <b>${esc(m.cat)}</b></div><div class="sm mt4"><b>Diferença identificada:</b> ${esc(m.obs || 'não informada no índice')}</div><div class="xs mu mt8">O nome e os dados do exercício na sua ficha não mudam. Se você não vincular, o exercício fica sem demonstração.</div></div>`
       : `<div class="rowf wrap mt12" style="gap:6px"><span class="chip ok">${m.st === 'c' ? 'Demonstração correspondente' : 'Variação conferida por você'}</span><span class="chip mu">Catálogo: ${esc(m.cat)}</span></div>`}
    ${r.e.note ? `<div class="sm mt12"><b>Observação da ficha:</b> ${esc(r.e.note)}</div>` : ''}
-   <div class="xs mu mt12">${DEMO_CREDIT}</div></div>
+   <div class="xs mu mt12">${r.e.credit ? esc(r.e.credit) : DEMO_CREDIT}</div></div>
   <div class="df">${check ? `<button class="btn" data-act="demoSet" data-id="${id}" data-v="no">Não corresponde</button><button class="btn pri" data-act="demoSet" data-id="${id}" data-v="ok">${ic('check', 's')} Corresponde — vincular</button>` : `${m.st === 'v' ? `<button class="btn gh l" data-act="demoSet" data-id="${id}" data-v="">Desfazer conferência</button>` : ''}<button class="btn pri" data-close>Fechar</button>`}</div>`, true);
   dl.addEventListener('close', () => setTimeout(demoRefresh, 30), { once: true });
 }
@@ -5758,7 +5762,7 @@ function vDia(p, day) {
    <div class="rowf wrap">${day.kind === 'descanso' ? '' : `<button class="btn pri sm" data-act="startSess" data-pid="${p.id}" data-did="${day.id}">${ic('play', 's')} ${same ? 'Retomar treino' : 'Iniciar treino'}</button>`}<button class="btn sm" data-act="dayEdit" data-pid="${p.id}" data-id="${day.id}">${ic('pencil', 's')} Editar dia</button></div></div>
   ${day.kind === 'descanso' ? `<div class="mt16">${emptyBox('moon', 'Dia de descanso', 'Nenhum treino previsto neste dia.')}</div>` : day.kind === 'futevolei' ? `<div class="mt16">${emptyBox('activity', 'Futevôlei', 'Use "Iniciar treino" para registrar data, horário, duração e intensidade.')}</div>` : `
   <div class="rowf wrap between mt16"><div class="rowf wrap" style="gap:6px"><span class="chip mu">${day.ex.length} exercícios</span><span class="chip mu">${nSets} séries</span><span class="chip ${nDemo ? 'roxo' : 'mu'}">${nDemo} com demonstração</span>${nPend ? `<span class="chip am">${nPend} para conferir</span>` : ''}</div><button class="btn sm" data-act="exPlanEdit" data-pid="${p.id}" data-did="${day.id}">${ic('plus', 's')} Adicionar exercício</button></div>
-  ${day.ex.length ? `<div class="exlist">${day.ex.map((e, i) => fichaExRow(p, day, e, i, tw)).join('')}</div><div class="xs mu mt8">Ref. = carga de referência da ficha. Última registrada = maior carga das séries concluídas no último treino com carga.</div>` : `<div class="mt8">${emptyBox('dumbbell', 'Nenhum exercício neste treino', 'Adicione os exercícios passados pela sua professora. Cargas e repetições ficam vazias até você preencher.', 'Adicionar exercício', 'exPlanEdit', `data-pid="${p.id}" data-did="${day.id}"`)}</div>`}`}${p.warmup && day.kind === 'musculacao' ? `<div class="xs mu mt8"><b>Aquecimento</b> · ${esc(p.warmup)}</div>` : ''}${ftAtvHTML(day)}</section>`;
+  ${day.ex.length ? `<div class="exlist">${day.ex.map((e, i) => fichaExRow(p, day, e, i, tw)).join('')}</div><div class="xs mu mt8">Ref. = carga de referência da ficha. Última registrada = maior carga das séries concluídas no último treino com carga.</div>` : `<div class="mt8">${emptyBox('dumbbell', 'Nenhum exercício neste treino', 'Adicione os exercícios passados pela sua professora. Cargas e repetições ficam vazias até você preencher.', 'Adicionar exercício', 'exPlanEdit', `data-pid="${p.id}" data-did="${day.id}"`)}</div>`}`}${p.warmup && day.kind === 'musculacao' ? `<div class="xs mu mt8"><b>Aquecimento</b> · ${esc(p.warmup)} ${ftWarmupHTML(p)}</div>` : ''}${ftAtvHTML(day)}</section>`;
 }
 
 /* ---- central de demonstrações (conferência das variações) ---- */
@@ -5797,7 +5801,7 @@ function vSessFoco(w) {
    <div class="fsegs" role="group" aria-label="Progresso do treino">${seg}</div>
    <div class="rowf between mt8 xs mu"><span>Exercício <b class="tx">${i + 1}</b> de ${n}</span><span>${nd} de ${n} concluídos</span></div>
    <div class="fc-grid"><div>${media}${note ? `<div class="fc-note mt12"><b>Observação da ficha</b><div>${esc(note)}</div></div>` : ''}${m.linked ? `<div class="xs mu mt8">${DEMO_CREDIT}</div>` : ''}</div>
-    <div>${i === 0 && p?.warmup ? `<div class="fc-note mb8"><b>Aquecimento</b><div>${esc(p.warmup)}</div></div>` : ''}<div class="fc-name">${esc(e.name)}</div><div class="lbl">${esc((pe && pe.grp) || e.grp || '')}</div>
+    <div>${i === 0 && p?.warmup ? `<div class="fc-note mb8"><b>Aquecimento</b><div>${esc(p.warmup)}</div>${ftWarmupHTML(p)}</div>` : ''}<div class="fc-name">${esc(e.name)}</div><div class="lbl">${esc((pe && pe.grp) || e.grp || '')}</div>
      <div class="rowf wrap mt8" style="gap:6px"><span class="chip mu">${pl.sets || sets.length} séries × ${repsTxt(pl.reps)}</span><span class="chip mu">Ref.: ${pl.kg ? N(pl.kg, 1) + ' kg' : 'não cadastrada'}</span><span class="chip azul">Última registrada: ${st.lastLoad ? N(st.lastLoad.kg, 1) + ' kg' : '—'}</span>${e.done ? '<span class="chip ok">Exercício concluído</span>' : sd ? `<span class="chip am">${sd} de ${sets.length} séries</span>` : ''}</div>
      <div class="fsh mt16"><span>Série</span><span>Referência</span><span>Carga (kg)</span><span>Reps</span><span></span></div>${rows}
      <div class="rowf wrap mt8" style="gap:6px"><button class="btn sm" data-act="addSet" data-i="${i}">${ic('plus', 's')} Série extra</button>${sets.length > 1 ? `<button class="btn sm gh" data-act="rmSet" data-i="${i}">Remover última série</button>` : ''}<button class="lnk xs" data-act="exModal" data-key="${esc(k)}">Ver histórico</button></div>
@@ -5985,7 +5989,7 @@ const DemoSync = (() => {
   }
   async function start() {
     if (!Cloud.uid) return;
-    try { st.started = true; await demoLoadLocal(); await catalog(false); paint(); await push(); } catch (e) { hold(e); }
+    try { st.started = true; demoRegisterAll(); await demoLoadLocal(); await catalog(false); paint(); await push(); } catch (e) { hold(e); }
   }
   function label(exId) {
     if (!Cloud.uid) return 'Não importada';
@@ -7054,19 +7058,32 @@ function ftObsHTML(key) {
 }
 /* ---- GIFs: reaproveita o arquivo existente (sem copiar) ou registra o nome esperado para importação privada ---- */
 function demoAliasOf(exId) {
-  if (!exId || DEMO_MAP[exId]) return exId;
+  if (!exId || (DEMO_MAP[exId] && !DEMO_MAP[exId].fromProgram)) return exId;
   const r = progExById(exId); if (!r) return exId;
   if (r.e.demo && DEMO_MAP[r.e.demo]) return r.e.demo;
   if (r.e.gif) {
     const name = r.e.gif.toLowerCase();
-    const first = r.p.days.flatMap(day => day.ex || []).find(e => e.gif && e.gif.toLowerCase() === name);
+    const first = [...(r.p.warmupDemos || []), ...r.p.days.flatMap(day => day.ex || [])].find(e => e.gif && e.gif.toLowerCase() === name);
     const id = first.id;
-    if (!DEMO_MAP[id]) DEMO_MAP[id] = { st: 'c', a: first.gif, f: id, cat: first.name };
+    if (!DEMO_MAP[id] || DEMO_MAP[id].fromProgram) DEMO_MAP[id] = { st: 'c', a: first.gif, f: id, cat: first.name, sha: first.gifSha || '', fromProgram: true };
     return id;
   }
   return exId;
 }
-function demoRegisterAll(d = D()) { (d.programs || []).forEach(p => (p.days || []).forEach(day => (day.ex || []).forEach(e => demoAliasOf(e.id)))); }
+function demoRegisterAll(d = D()) {
+  d.programs.forEach(p => {
+    (p.warmupDemos || []).forEach(e => demoAliasOf(e.id));
+    (p.days || []).forEach(day => (day.ex || []).forEach(e => demoAliasOf(e.id)));
+  });
+}
+function ftWarmupHTML(p) {
+  return (p.warmupDemos || []).map(e => {
+    const m = demoOf(e.id);
+    return m.linked
+      ? `<button class="btn sm" data-act="demoOpen" data-id="${esc(e.id)}">${ic('play', 's')} ${esc(e.name)}</button>`
+      : `<span class="xs mu">${esc(e.name)} · demonstração indisponível</span>`;
+  }).join(' ');
+}
 /* ---- atividades do dia (caminhada, corrida, futevôlei, natação) com data de início ---- */
 function ftAtv(day, dt) { return ((day && day.atv) || []).filter(a => !a.desde || a.desde <= dt); }
 function ftAtvHTML(day) {
@@ -7109,6 +7126,7 @@ function ftValidar(m) {
       if (!e.nome) er.push(E + ': sem nome.');
       if (!(+e.series >= 1 && +e.series <= 12)) er.push(E + ' (' + (e.nome || '') + '): séries inválidas.');
       if (e.demo && !DEMO_MAP[e.demo]) av.push(e.nome + ': GIF "' + e.demo + '" não encontrado no índice; fica sem demonstração.');
+      if (e.gifSha && (!e.gif || !/^[0-9a-f]{64}$/.test(e.gifSha))) er.push(E + ': SHA-256 do GIF inválido.');
       if (e.gif && !/^[a-z0-9][a-z0-9_.-]*\.gif$/i.test(e.gif)) er.push(E + ': nome do GIF deve terminar em .gif.');
       d.programs.forEach(p => { if (p.id !== m.id) (p.days || []).forEach(dd => (dd.ex || []).forEach(z => { if (z.id === e.id) er.push(E + ': id já usado em "' + p.name + '".'); })); });
     });
@@ -7118,6 +7136,19 @@ function ftValidar(m) {
     if (!iso(dt) || dt < m.inicio || (m.fim && dt > m.fim) || parseD(dt).getDay() === 0 ||
         !dias.some(day => day && day.id === id)) er.push('Exceção de calendário inválida: ' + dt);
   });
+  const warmup = m.demonstracoesAquecimento ?? [];
+  if (!Array.isArray(warmup) || warmup.length > 8) er.push('Demonstrações de aquecimento inválidas.');
+  else {
+    const mediaIds = new Set();
+    for (const e of warmup) {
+      if (!e || !/^[a-z0-9][a-z0-9-]{1,39}$/.test(e.id) || typeof e.nome !== 'string' ||
+          !e.nome.trim() || (e.credito != null && (typeof e.credito !== 'string' || e.credito.length > 160)) || mediaIds.has(e.id) || (e.gif
+            ? (ids.has(e.id) || DEMO_MAP[e.id] && DEMO_MAP[e.id].a !== e.gif ||
+                !/^[a-z0-9][a-z0-9_.-]*\.gif$/i.test(e.gif) || !/^[0-9a-f]{64}$/.test(e.gifSha))
+            : !ids.has(e.id))) er.push('Vínculo de aquecimento inválido.');
+      if (e) mediaIds.add(e.id);
+    }
+  }
   const historical = m.rotinasTemporarias ?? [];
   if (!Array.isArray(historical)) er.push('Rotinas temporárias inválidas.');
   else historical.forEach(s => {
@@ -7132,9 +7163,11 @@ function ftValidar(m) {
   return { er, av };
 }
 function ftProg(m) {
-  const days = m.dias.map(x => ({ id: x.id || m.id + '-d' + x.wd, wd: +x.wd, name: x.nome, kind: x.kind, ex: (x.ex || []).map(e => ({ id: e.id, name: String(e.nome).trim(), grp: e.grp || '', sets: Math.round(+e.series), reps: e.reps ?? null, kg: e.kg ?? null, desde: e.desde || '', warmup: e.aquecimento || null, rest: e.descanso || '', iso: e.iso || '', prog: e.progressao || '', note: e.obs || '', demo: e.demo && DEMO_MAP[e.demo] ? e.demo : '', gif: e.gif || '' })), atv: (x.atividades || []).map(a => ({ nome: a.nome, kind: a.kind || 'cardio', cardio: a.cardio || '', desde: a.desde || '', detalhe: a.detalhe || '' })) }));
+  const days = m.dias.map(x => ({ id: x.id || m.id + '-d' + x.wd, wd: +x.wd, name: x.nome, kind: x.kind, ex: (x.ex || []).map(e => ({ id: e.id, name: String(e.nome).trim(), grp: e.grp || '', sets: Math.round(+e.series), reps: e.reps ?? null, kg: e.kg ?? null, desde: e.desde || '', warmup: e.aquecimento || null, rest: e.descanso || '', iso: e.iso || '', prog: e.progressao || '', note: e.obs || '', demo: e.demo && DEMO_MAP[e.demo] ? e.demo : '', gif: e.gif || '', gifSha: e.gifSha || '' })), atv: (x.atividades || []).map(a => ({ nome: a.nome, kind: a.kind || 'cardio', cardio: a.cardio || '', desde: a.desde || '', detalhe: a.detalhe || '' })) }));
   if (!days.some(x => x.wd === 0)) days.push({ id: m.id + '-d0', wd: 0, name: 'Descanso', kind: 'descanso', ex: [], atv: [] });
-  return { id: m.id, name: m.nome, pro: m.profissional || '', start: m.inicio, end: m.fim, goal: m.objetivo || '', notes: m.obs || '', warmup: m.aquecimento || '', exceptions: m.excecoes || {}, days, src: 'cowork', rev: +m.rev || 1 };
+  return { id: m.id, name: m.nome, pro: m.profissional || '', start: m.inicio, end: m.fim, goal: m.objetivo || '', notes: m.obs || '', warmup: m.aquecimento || '',
+    warmupDemos: (m.demonstracoesAquecimento || []).map(e => ({ id: e.id, name: e.nome, gif: e.gif || '', gifSha: e.gifSha || '', credit: e.credito || '' })),
+    exceptions: m.excecoes || {}, days, src: 'cowork', rev: +m.rev || 1 };
 }
 async function ftImport(m) {
   const v = ftValidar(m); if (v.er.length) { openHTML(`<div class="dh"><div><h3>Programa não importado</h3><p>Nada foi alterado.</p></div><button class="ib" data-close aria-label="Fechar">${ic('x')}</button></div><div class="db"><ul class="sm">${v.er.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div class="df"><button class="btn pri" data-close>Fechar</button></div>`); return { ok: false, erros: v.er }; }
