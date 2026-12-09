@@ -1111,6 +1111,7 @@ button.pm-ck[disabled]{opacity:.55}
 .pm-red{min-height:440px;line-height:1.75;font-size:15px;resize:vertical}
 @media(max-width:760px){.pm-cart{grid-template-columns:1fr}.pm-bub{width:40px;height:40px}.pm-timer{font-size:19px}}
 .pm-root{min-width:0;max-width:100%}.pm-root select.inp{max-width:100%}.pm-root .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.vm-info{background:var(--sub);border-radius:12px;padding:10px 12px}.vm-pr .chip{margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -2379,7 +2380,7 @@ function vHome() {
   const b = budget(S.ym);
   return `<div class="grid dash">${cGreet()}${cResumo(b)}${cPulso()}</div>
   <h2 class="hsec">${emo('🏠')}<span>Hoje</span><small>${hojeTxt(todayISO())}</small></h2>
-  <div class="grid dash hoje">${hojeCards()}</div>
+  <div class="grid dash hoje">${vgPainelDia()}${hojeCards()}</div>
   ${hgroup('fin', '💰', 'Finanças do mês', `<div class="grid dash">${cSaldo(b, 's8 c-saldo c-dist', 'Para onde vai a renda')}${cPagar(b)}${cOrcamento(b)}${cCartoes()}</div>`, `<small>${ymLabel(S.ym)}</small>`)}
   ${hgroup('apt', '🏢', 'Apartamento e obra', `<div class="grid dash">${cObraEvo('s8')}${cAptoMini()}</div>`)}
   ${hgroup('vida', '🏋️‍♀️', 'Fitness e saúde', `<div class="grid dash">${cFitness()}${cSaudeMini()}</div>`)}
@@ -2576,7 +2577,7 @@ function entryOfEx(w, e) {
 function exHistory(key, d = D()) {
   const out = [];
   d.workouts.filter(w => w.status !== 'andamento').slice().sort(wCmp).forEach(w => {
-    (w.ex || []).forEach(e => { if (exKey(e.name) !== key) return; const en = entryOfEx(w, e); if (en) out.push(en); });
+    (w.ex || []).forEach(e => { if (!exSameKey(exKey(e.name), key)) return; const en = entryOfEx(w, e); if (en) out.push(en); });
   });
   return out;
 }
@@ -2732,7 +2733,7 @@ function vPrograma() {
    <div class="rowf wrap mt16"><button class="btn sm pri" data-act="progForm">${ic('plus', 's')} Novo programa</button><button class="btn sm" data-act="progImport">${ic('plus', 's')} Importar programa</button><button class="btn sm" data-act="progEdit" data-id="${p.id}">${ic('pencil', 's')} Editar</button>${st === 'concluido' && p.closed ? `<button class="btn sm" data-act="progReopen" data-id="${p.id}">Reabrir programa</button>` : st === 'andamento' ? `<button class="btn sm" data-act="progClose" data-id="${p.id}">Encerrar programa</button>` : ''}<button class="btn sm gh dng" data-act="del" data-t="prog" data-id="${p.id}">${ic('trash', 's')} Excluir</button></div></section>
   ${day ? `<div class="s12">${vDia(p, day)}</div>` : `<section class="card s12"><div class="rowf between mb8"><span class="ttl">Rotina semanal</span><button class="btn sm" data-act="dayEdit" data-pid="${p.id}">${ic('plus', 's')} Dia</button></div>
    <div class="cardlist" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${days.map(x => { const ts = x.wd === parseD(todayISO()).getDay() && st === 'andamento'; return `<div class="goal clk" data-act="dayOpen" data-id="${x.id}" style="cursor:pointer;${ts ? 'border-color:var(--bl)' : ''}"><div class="rowf between"><span class="pill ${ts ? 'bl' : ''}">${WD3[x.wd]}${ts ? ' · hoje' : ''}</span><span class="pill">${KIND_L[x.kind] || x.kind}</span></div><b class="fw7">${emo(fichaEmo(x))} ${esc(x.name)}</b><div class="lbl">${x.kind === 'musculacao' ? x.ex.length + ' exercício' + (x.ex.length === 1 ? '' : 's') : x.kind === 'descanso' ? 'Sem treino' : 'Registro rápido'}</div>${x.kind !== 'descanso' && ts && !tw && !cur ? `<button class="btn sm pri" data-act="startSess" data-pid="${p.id}" data-did="${x.id}">${ic('play', 's')} Iniciar</button>` : ''}</div>`; }).join('')}</div></section>${cDemos(p)}`}
-  <section class="card s12"><div class="rowf between mb8"><span class="ttl">Todos os programas</span></div><div class="tbl-w"><table class="tbl"><thead><tr><th>Programa</th><th>Período</th><th>Status</th><th class="r">Treinos</th><th class="r">Aderência</th><th></th></tr></thead><tbody>${progs.map(x => { const mm = progMetrics(x, d); return `<tr><td><b class="fw6">${esc(x.name)}</b>${x.pro ? `<div class="xs mu">${esc(x.pro)}</div>` : ''}</td><td>${progPeriod(x)}</td><td>${progPill(x)}</td><td class="r tnum">${mm.ws}</td><td class="r tnum">${mm.adh.pct}%</td><td class="r"><button class="btn sm" data-act="progPick" data-id="${x.id}">Abrir</button></td></tr>`; }).join('')}</tbody></table></div></section>
+  ${vmConcluidosHTML()}<section class="card s12"><div class="rowf between mb8"><span class="ttl">Todos os programas</span></div><div class="tbl-w"><table class="tbl"><thead><tr><th>Programa</th><th>Período</th><th>Status</th><th class="r">Treinos</th><th class="r">Aderência</th><th></th></tr></thead><tbody>${progs.map(x => { const mm = progMetrics(x, d); return `<tr><td><b class="fw6">${esc(x.name)}</b>${x.pro ? `<div class="xs mu">${esc(x.pro)}</div>` : ''}</td><td>${progPeriod(x)}</td><td>${progPill(x)}</td><td class="r tnum">${mm.ws}</td><td class="r tnum">${mm.adh.pct}%</td><td class="r"><button class="btn sm" data-act="progPick" data-id="${x.id}">Abrir</button></td></tr>`; }).join('')}</tbody></table></div></section>
   ${progs.length > 1 ? `<section class="card s12"><div class="rowf wrap between mb8"><span class="ttl">Comparar programas</span><div class="rowf wrap"><select class="inp" style="width:auto;padding-right:34px" data-act="cmpSel" data-w="A" aria-label="Programa A">${progs.map(x => `<option value="${x.id}" ${x.id === cmpA.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="mu">vs.</span><select class="inp" style="width:auto;padding-right:34px" data-act="cmpSel" data-w="B" aria-label="Programa B">${progs.map(x => `<option value="${x.id}" ${x.id === cmpB.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div>
    <div class="tbl-w"><table class="tbl"><thead><tr><th></th><th class="r">${esc(cmpA.name)}</th><th class="r">${esc(cmpB.name)}</th><th class="r">Diferença</th></tr></thead><tbody>
    <tr><td>Treinos realizados</td><td class="r tnum">${m1.ws}</td><td class="r tnum">${m2.ws}</td><td class="r tnum">${dv(m1.ws, m2.ws, '', 0)}</td></tr>
@@ -2786,7 +2787,7 @@ function sessSummary(w) {
 const recLate = w => { if (!w.recordedAt) return ''; const t = new Date(w.recordedAt), iso = isoD(t); return iso !== w.date ? fdate(iso) : ''; };
 function workoutDetailHTML(w) {
   const d = D(), p = d.programs.find(x => x.id === w.programId);
-  const body = w.taf ? pmTafKpis(w) : w.type === 'cardio' ? `<div class="kpis"><div class="kpi"><div class="l">Atividade</div><div class="n" style="font-size:16px">${esc(w.kind || 'Cardio')}</div></div><div class="kpi"><div class="l">Duração</div><div class="n">${w.min || 0}<small> min</small></div></div><div class="kpi"><div class="l">Distância</div><div class="n">${N(w.km || 0, 1)}<small> km</small></div></div></div>`
+  const body = w.taf ? pmTafKpis(w) : w.type === 'cardio' ? `<div class="kpis"><div class="kpi"><div class="l">Atividade</div><div class="n" style="font-size:16px">${esc(w.kind || 'Cardio')}</div></div><div class="kpi"><div class="l">Duração</div><div class="n">${w.min || 0}<small> min</small></div></div><div class="kpi"><div class="l">Distância</div><div class="n">${N(w.km || 0, 1)}<small> km</small></div></div>${vmCardioKpis(w)}</div>`
     : w.type === 'futevolei' || !(w.ex || []).length ? `<div class="kpis"><div class="kpi"><div class="l">Duração</div><div class="n">${w.dur || '—'}<small>${w.dur ? ' min' : ''}</small></div></div>${w.local ? `<div class="kpi"><div class="l">Local</div><div class="n" style="font-size:16px">${esc(w.local)}</div></div>` : ''}${w.intens ? `<div class="kpi"><div class="l">Intensidade</div><div class="n" style="font-size:16px">${esc(w.intens)}</div></div>` : ''}${w.kcal ? `<div class="kpi"><div class="l">Calorias</div><div class="n">${w.kcal}</div></div>` : ''}${w.fc ? `<div class="kpi"><div class="l">Freq. cardíaca</div><div class="n">${w.fc}<small> bpm</small></div></div>` : ''}</div>`
       : `<div class="tbl-w"><table class="tbl"><thead><tr><th>Exercício</th><th>Séries</th><th class="r">Maior carga</th><th class="r">Volume</th><th>Status</th></tr></thead><tbody>${w.ex.map(e => { const k = exKey(e.name), pr = prevOf(k, w.id), c = exMaxKg(e), sets = exDone(e); return `<tr><td><b class="fw6">${esc(e.name)}</b>${e.tag ? `<div class="xs mu">${esc(e.tag)}${e.note ? ' · ' + esc(e.note) : ''}</div>` : ''}</td><td class="xs">${sets.length ? sets.map(s => (s.kg ? N(s.kg, 1) + 'kg×' : '') + (s.reps || '?')).join(' · ') : '—'}</td><td class="r tnum">${c ? N(c, 1) + ' kg' : '—'}</td><td class="r tnum">${exVolume(e) ? N(exVolume(e), 0) : '—'}</td><td>${cmpPill(cmpEntry(entryOfEx(w, e), pr))}</td></tr>`; }).join('')}</tbody></table></div><div class="lbl mt8">Volume da sessão: <b>${N(wVolume(w), 0)} kg</b></div>`;
   return `<div class="dh"><div><h3>${esc(wLabel(w))}</h3><p>${fdate(w.date)}${w.time ? ' às ' + w.time : ''} · ${KIND_L[w.type] || w.type}${p ? ' · ' + esc(p.name) : ''}${w.source === 'apple' ? ' · Apple Saúde' : ''}${w.result === 'parcial' ? ' · Parcial' : ''}${recLate(w) ? ' · registrado em ' + recLate(w) : ''}</p></div><button class="ib" data-close aria-label="Fechar">${ic('x')}</button></div><div class="db">${body}${healthContextHTML(w)}${w.note ? `<div class="lbl mt12">${esc(w.note)}</div>` : ''}</div>
@@ -3083,12 +3084,12 @@ function workoutForm({ id = null, preset = null } = {}) {
       { k: 'dur', label: 'Duração (min)', type: 'number', half: true },
       { k: 'local', label: 'Local (opcional)', half: true }, { k: 'intens', label: 'Intensidade (opcional)', type: 'select', opts: [['', '—'], 'Leve', 'Moderada', 'Intensa'], half: true },
       { k: 'kcal', label: 'Calorias (se importadas)', type: 'number', half: true }, { k: 'fc', label: 'Frequência cardíaca média', type: 'number', half: true },
-      { k: 'kind', label: 'Atividade de cardio', half: true, ph: 'Esteira, corrida, bike…' }, { k: 'min', label: 'Minutos', type: 'number', half: true }, { k: 'km', label: 'Distância (km)', type: 'number', half: true },
+      { k: 'kind', label: 'Atividade de cardio', half: true, ph: 'Esteira, corrida, bike…' }, { k: 'min', label: 'Minutos', type: 'number', half: true }, { k: 'km', label: 'Distância (km)', type: 'number', half: true }, { k: 'amb', label: 'Ambiente', type: 'select', opts: [['', '—'], ['parque', 'Parque (externo)'], ['esteira', 'Esteira (interno)'], ['pista', 'Pista (externo)'], ['rua', 'Rua (externo)'], ['piscina', 'Piscina'], ['outro', 'Outro']], half: true },
       { k: 'note', label: 'Observações', type: 'textarea' },
     ],
     values: w ? { ...w } : dflt,
     setup(form) {
-      const sync = () => { const t = form.querySelector('#f_type').value; showFld(form, 'ex', t === 'musculacao'); showFld(form, 'dur', t !== 'cardio'); ['local', 'intens'].forEach(k => showFld(form, k, t === 'futevolei')); ['kcal', 'fc'].forEach(k => showFld(form, k, t === 'futevolei' || t === 'cardio')); ['kind', 'min', 'km'].forEach(k => showFld(form, k, t === 'cardio')); };
+      const sync = () => { const t = form.querySelector('#f_type').value; showFld(form, 'ex', t === 'musculacao'); showFld(form, 'dur', t !== 'cardio'); ['local', 'intens'].forEach(k => showFld(form, k, t === 'futevolei')); ['kcal', 'fc'].forEach(k => showFld(form, k, t === 'futevolei' || t === 'cardio')); ['kind', 'min', 'km', 'amb'].forEach(k => showFld(form, k, t === 'cardio')); };
       form.querySelector('#f_type').addEventListener('change', sync); sync();
       // programa/treino do PERÍODO da data escolhida (permite cadastro retroativo)
       const dateEl = form.querySelector('#f_date'), pEl = form.querySelector('#f_programId'), dEl = form.querySelector('#f_dayId'), tEl = form.querySelector('#f_type'), nEl = form.querySelector('#f_name');
@@ -3102,7 +3103,7 @@ function workoutForm({ id = null, preset = null } = {}) {
     },
     onSubmit(v) {
       const exs = v.type === 'musculacao' ? v.ex.map(r => { const old = ((w && w.ex) || []).find(e => exKey(e.name) === exKey(r.name)); return old && old.setsLog ? old : { ...r, key: exKey(r.name) }; }) : [];
-      const o = { type: v.type, date: v.date, time: v.time, name: v.name || KIND_L[v.type] || 'Treino', ex: exs, dur: v.type === 'cardio' ? 0 : (v.dur || 0), kind: v.kind, min: v.type === 'cardio' ? (v.min || 0) : 0, km: v.type === 'cardio' ? (v.km || 0) : 0, local: v.local, intens: v.intens, kcal: v.kcal || 0, fc: v.fc || 0, note: v.note, programId: v.type === 'futevolei' ? '' : (v.programId || (preset && preset.programId) || (progForDate(v.date, d) || {}).id || ''), dayId: v.type === 'futevolei' ? '' : (v.dayId || '') };
+      const o = { type: v.type, date: v.date, time: v.time, name: v.name || KIND_L[v.type] || 'Treino', ex: exs, dur: v.type === 'cardio' ? 0 : (v.dur || 0), kind: v.kind, min: v.type === 'cardio' ? (v.min || 0) : 0, km: v.type === 'cardio' ? (v.km || 0) : 0, amb: v.type === 'cardio' ? (v.amb || '') : '', local: v.local, intens: v.intens, kcal: v.kcal || 0, fc: v.fc || 0, note: v.note, programId: v.type === 'futevolei' ? '' : (v.programId || (preset && preset.programId) || (progForDate(v.date, d) || {}).id || ''), dayId: v.type === 'futevolei' ? '' : (v.dayId || '') };
       if (w) Object.assign(w, o);
       else d.workouts.push({ id: uid(), status: 'concluido', source: 'manual', recordedAt: Date.now(), ...o });
       commit(w ? 'Treino atualizado' : 'Treino registrado');
@@ -5751,7 +5752,7 @@ function fichaExRow(p, day, e, i, tw) {
   return `<div class="f4r"><span class="ord">${i + 1}</span>${demoThumb(e.id)}
    <div class="exi"><button class="lnk exn" data-act="exModal" data-key="${esc(exKey(e.name))}">${esc(e.name)}</button>${e.grp ? `<div class="xs mu">${esc(e.grp)}</div>` : ''}
     <div class="meta"><span><b>${e.sets || '—'} séries × ${repsTxt(e.reps)}</b></span><span>Ref.: ${e.kg ? '<b>' + N(e.kg, 1) + ' kg</b>' : 'não cadastrada'}</span><span>Última registrada: ${last ? '<b>' + N(last.kg, 1) + ' kg</b> · ' + fdate(last.date).slice(0, 5) : 'sem registro'}</span>${e.rest ? `<span>Descanso: <b>${esc(String(e.rest))}</b></span>` : ''}${e.warmup ? `<span>Aquecimento: <b>1×${e.warmup.reps} · ${e.warmup.kg} kg</b></span>` : ''}${e.desde ? `<span>Disponível a partir de ${fdate(e.desde)}</span>` : ''}${e.iso ? `<span>Isometria: <b>${esc(String(e.iso))}</b></span>` : ''}</div>
-    ${e.note ? `<div class="f4nt">${esc(e.note)}</div>` : ''}${e.prog ? `<div class="xs mu mt4">Progressão: ${esc(e.prog)}</div>` : ''}</div>
+    ${e.note ? `<div class="f4nt">${esc(e.note)}</div>` : ''}${e.prog ? `<div class="xs mu mt4">Progressão: ${esc(e.prog)}</div>` : ''}${vmInfoHTML(e.name, true)}</div>
    <div class="exs">${ind}<button class="ib" data-act="exPlanEdit" data-pid="${p.id}" data-did="${day.id}" data-id="${e.id}" aria-label="Editar">${ic('pencil', 's')}</button><button class="ib" data-act="exPlanDel" data-pid="${p.id}" data-did="${day.id}" data-id="${e.id}" aria-label="Remover">${ic('trash', 's')}</button></div></div>`;
 }
 function vDia(p, day) {
@@ -5800,7 +5801,7 @@ function vSessFoco(w) {
     <div class="rowf wrap" style="gap:6px">${w.startedAt ? `<span class="chip mu tnum" title="Tempo de treino">${emo('⏱️')} <span id="sessClock">${fmtClock(Date.now() - w.startedAt)}</span></span>` : ''}<button class="btn sm" data-act="sessView" data-v="lista">Ver lista</button><button class="btn sm pri" data-act="finishSess">${ic('check', 's')} Finalizar</button></div></div>
    <div class="fsegs" role="group" aria-label="Progresso do treino">${seg}</div>
    <div class="rowf between mt8 xs mu"><span>Exercício <b class="tx">${i + 1}</b> de ${n}</span><span>${nd} de ${n} concluídos</span></div>
-   <div class="fc-grid"><div>${media}${note ? `<div class="fc-note mt12"><b>Observação da ficha</b><div>${esc(note)}</div></div>` : ''}${m.linked ? `<div class="xs mu mt8">${DEMO_CREDIT}</div>` : ''}</div>
+   <div class="fc-grid"><div>${media}${vmInfoHTML(e.name)}${vmPRHTML(w, e)}${note ? `<div class="fc-note mt12"><b>Observação da ficha</b><div>${esc(note)}</div></div>` : ''}${m.linked ? `<div class="xs mu mt8">${DEMO_CREDIT}</div>` : ''}</div>
     <div>${i === 0 && p?.warmup ? `<div class="fc-note mb8"><b>Aquecimento</b><div>${esc(p.warmup)}</div>${ftWarmupHTML(p)}</div>` : ''}<div class="fc-name">${esc(e.name)}</div><div class="lbl">${esc((pe && pe.grp) || e.grp || '')}</div>
      <div class="rowf wrap mt8" style="gap:6px"><span class="chip mu">${pl.sets || sets.length} séries × ${repsTxt(pl.reps)}</span><span class="chip mu">Ref.: ${pl.kg ? N(pl.kg, 1) + ' kg' : 'não cadastrada'}</span><span class="chip azul">Última registrada: ${st.lastLoad ? N(st.lastLoad.kg, 1) + ' kg' : '—'}</span>${e.done ? '<span class="chip ok">Exercício concluído</span>' : sd ? `<span class="chip am">${sd} de ${sets.length} séries</span>` : ''}</div>
      <div class="fsh mt16"><span>Série</span><span>Referência</span><span>Carga (kg)</span><span>Reps</span><span></span></div>${rows}
@@ -6429,7 +6430,7 @@ function vPmesp() {
   else if (tab === 'concurso') body = ({ inscricao: pmInscricao, pendencias: pmPendView, documentos: pmDocsView, edital: pmEditalView, cronograma: pmCronoView, etapas: pmEtapasView })[sub](E);
   else if (tab === 'estudos') body = S.pmAula && sub === 'aulas' ? pmAulaView(E) : S.pmRed && sub === 'redacao' ? pmRedEditor(E) : ({ calendario: pmCalView, plano: pmPlanoView, aulas: pmAulasView, disciplinas: pmDiscView, banco: pmBancoView, redacao: pmRedView })[sub](E);
   else if (tab === 'provas') body = ({ semanais: pmProvasView, simulados: pmSimView, anteriores: pmAntView })[sub](E);
-  else if (tab === 'desempenho') body = ({ notas: pmNotasView, analise: pmAnaliseView, erros: pmErrosView, flash: pmFlashView, revisoes: pmRevView })[sub](E);
+  else if (tab === 'desempenho') body = ({ metas: vmMetasView, notas: pmNotasView, analise: pmAnaliseView, erros: pmErrosView, flash: pmFlashView, revisoes: pmRevView })[sub](E);
   else if (tab === 'taf') body = pmTafView(E);
   else body = pmDadosView(E);
   return `<div class="stack gap16 pm-root">
@@ -6849,7 +6850,7 @@ function pmTafView(E) {
     return { n, last: h[h.length - 1], max: h.length ? Math.max(...h.map(x => x.kg)) : 0 };
   });
   const meta = k => { const it = metas && (metas.itens || []).find(x => norm(x.prova) === norm(ref[k].nome)); return it ? it.meta : ''; };
-  return `<div class="grid"><section class="card s8"><div class="ch"><span class="ttl">Índices oficiais × meus testes</span><span class="grow"></span><span class="lbl">${tests.length} teste(s) no Fitness</span></div>
+  return `<div class="grid">${vmFisicoCard(E)}<section class="card s8"><div class="ch"><span class="ttl">Índices oficiais × meus testes</span><span class="grow"></span><span class="lbl">${tests.length} teste(s) no Fitness</span></div>
   <div class="tbl-w mt8"><table class="tbl"><thead><tr><th>Prova</th><th>Índice (edital)</th><th>Meta do professor</th><th class="r">Último</th><th>Situação</th></tr></thead><tbody>${PM_TAFM.map(m => { const r = ref[m.k], l = last[m.k]; return `<tr><td>${esc(m.nome)}</td><td>${esc(r.txt || m.fmt(r.ref))}</td><td>${esc(meta(m.k) || '—')}</td><td class="r tnum">${l ? m.fmt(l.v) + `<div class="xs mu">${fdate(l.date).slice(0, 5)}</div>` : '—'}</td><td>${l ? `<div style="min-width:90px">${pbar(pmTafPct(r, l.v), pmTafOk(r, l.v) ? 'gr' : 'am')}</div>${pmChip(pmTafOk(r, l.v) ? 'Atingido' : Math.round(pmTafPct(r, l.v)) + '% do índice', pmTafOk(r, l.v) ? 'ok' : 'am')}` : pmChip('Sem teste', 'mu')}</td></tr>`; }).join('')}</tbody></table></div>
   ${tests.length > 1 ? `<div class="grid mt12">${PM_TAFM.map(m => { const pts = tests.filter(w => w.taf[m.k] != null && w.taf[m.k] !== '').map(w => ({ l: fdate(w.date).slice(0, 5), v: +w.taf[m.k] })); return pts.length > 1 ? `<div class="s6"><div class="lbl">${esc(m.nome)}</div>${lineChart(pts, { h: 120, color: '#36B89A', fmt: m.fmt, target: ref[m.k].ref, targetLabel: 'Índice', label: m.nome })}</div>` : ''; }).join('')}</div>` : ''}
   <div class="rowf wrap mt12"><button class="btn sm" data-act="nav" data-p="fit">Acessar Fitness ${ic('right', 's')}</button></div></section>
@@ -7080,7 +7081,7 @@ function ftWarmupHTML(p) {
   return (p.warmupDemos || []).map(e => {
     const m = demoOf(e.id);
     return m.linked
-      ? `<button class="btn sm" data-act="demoOpen" data-id="${esc(e.id)}">${ic('play', 's')} ${esc(e.name)}</button>`
+      ? `<button class="btn sm" data-act="demoOpen" data-id="${esc(e.id)}">${ic('play', 's')} ${esc(e.name)}</button>${vmInfoHTML(e.name, true)}`
       : `<span class="xs mu">${esc(e.name)} · demonstração indisponível</span>`;
   }).join(' ');
 }
@@ -7089,7 +7090,7 @@ function ftAtv(day, dt) { return ((day && day.atv) || []).filter(a => !a.desde |
 function ftAtvHTML(day) {
   const all = (day && day.atv) || []; if (!all.length) return '';
   const T = todayISO();
-  return `<div class="mk">Também neste dia</div><div class="list mt8">${all.map((a, k) => `<div class="li"><div class="n"><b class="fw6">${esc(a.nome)}</b><small>${esc(a.detalhe || '')}${a.desde ? (a.detalhe ? ' · ' : '') + (a.desde > T ? 'a partir de ' : 'desde ') + fdate(a.desde) : ''}</small></div>${a.kind !== 'prova' && (!a.desde || a.desde <= T) ? `<button class="btn sm" data-act="ftAtvReg" data-d="${day.id}" data-k="${k}">${ic('plus', 's')} Registrar</button>` : ''}</div>`).join('')}</div>`;
+  return `<div class="mk">Também neste dia</div><div class="list mt8">${all.map((a, k) => `<div class="li"><div class="n"><b class="fw6">${esc(a.nome)}</b><small>${a.amb ? esc(VM_AMBL[a.amb] || a.amb) + (a.detalhe ? ' · ' : '') : ''}${esc(a.detalhe || '')}${a.desde ? (a.detalhe ? ' · ' : '') + (a.desde > T ? 'a partir de ' : 'desde ') + fdate(a.desde) : ''}</small></div>${a.kind !== 'prova' && (!a.desde || a.desde <= T) ? `<button class="btn sm" data-act="ftAtvReg" data-d="${day.id}" data-k="${k}">${ic('plus', 's')} Registrar</button>` : ''}</div>`).join('')}</div>`;
 }
 function ftAtvHoje() {
   const d = D(), T = todayISO(), p = progForDate(T, d), day = p && progDay(p, parseD(T).getDay(), T), a = ftAtv(day, T);
@@ -7237,10 +7238,256 @@ Object.assign(ACT, {
     ftTick();
   },
   ftStopTimer: () => { ftTimer = null; ftTick(); },
-  ftAtvReg: el => { const d = D(), p = d.programs.find(x => (x.days || []).some(y => y.id === el.dataset.d)), day = p && p.days.find(y => y.id === el.dataset.d), a = day && (day.atv || [])[+el.dataset.k]; if (!a) return; const T = todayISO(); const preset = a.kind === 'futevolei' ? { type: 'futevolei', date: T, time: nowHM(), name: a.nome } : { type: a.kind === 'outro' ? 'outro' : 'cardio', kind: a.cardio || a.nome, date: T, time: nowHM(), name: a.nome }; workoutForm({ preset }); },
+  ftAtvReg: el => { const d = D(), p = d.programs.find(x => (x.days || []).some(y => y.id === el.dataset.d)), day = p && p.days.find(y => y.id === el.dataset.d), a = day && (day.atv || [])[+el.dataset.k]; if (!a) return; const T = todayISO(); const preset = a.kind === 'futevolei' ? { type: 'futevolei', date: T, time: nowHM(), name: a.nome } : { type: a.kind === 'outro' ? 'outro' : 'cardio', kind: a.cardio || a.nome, amb: a.amb && a.amb !== 'esteira-parque' ? a.amb : '', date: T, time: nowHM(), name: a.nome }; workoutForm({ preset }); },
 });
 window.VidaFitness = { importarPrograma: m => ftImport(m), exportarTreinos: (o = {}) => ftExport(o.desde || null) };
 /* ===== FIT-TAF-END ===== */
+
+/* ===== VIDA-MELHORIAS-BEGIN — encerramento do programa anterior, PRs entre programas, músculos, painel do dia e metas =====
+   Só acrescenta. Migrações únicas (flags em seeds) só rodam depois da 1ª leitura da nuvem nesta sessão, com backup antes. */
+/* ---- equivalência de exercícios entre programas (lista curada: variações incompatíveis ficam de fora) ---- */
+const VM_EQ = [
+  ['Puxada Frontal', 'Puxada frontal pronada'], ['Pulley Triângulo', 'Puxada com triângulo'], ['Supino Articulado Inclinado', 'Supino inclinado articulado'],
+  ['Elevação Lateral com Halter', 'Elevação lateral'], ['Tríceps Pulley com Corda', 'Tríceps corda'], ['Agachamento no Smith', 'Agachamento Smith'],
+  ['Agachamento búlgaro', 'Búlgaro', 'agachamento bulgaro'], ['Panturrilha no aparelho', 'Panturrilha'],
+  ['Elevação pélvica', 'Elevação pélvica na máquina (curto)', 'elevação pélvica maquina'], ['Glúteo no banco romano', 'Gluteo banco romano'],
+  ['Panturrilha no banco sóleo', 'Panturrilha no banco', 'panturrilha banco'], ['Prancha abdominal', 'abdm prancha'],
+];
+const VM_EQM = (() => { const m = {}; VM_EQ.forEach((g, i) => g.forEach(n => { m[exKey(n)] = 'eq' + i; })); return m; })();
+const exGrp = k => VM_EQM[k] || k;
+const exSameKey = (a, b) => a === b || exGrp(a) === exGrp(b);
+const vmIsoEx = n => /isometria|suspens|prancha/i.test(n || '');
+/* ---- músculos, objetivo no TAF e técnica (por padrão de nome; respeita a variação prescrita) ---- */
+const VM_INFO = [
+  [/graviton/, 'Dorsais e bíceps', 'Antebraços, trapézio inferior, romboides e core', 'Força para sustentar o queixo acima da barra com assistência: base da isometria do TAF.', 'Pegada pronada, queixo acima da barra, escápulas para baixo; mantenha sem balançar.'],
+  [/dois angulos/, 'Dorsais e bíceps', 'Antebraços, ombros e core', 'Sustentação em ângulos diferentes para segurar mais tempo a posição do edital.', 'Sustente com cotovelos a 90° e depois com o queixo acima da barra; desça controlando.'],
+  [/isometria/, 'Dorsais e bíceps', 'Antebraços (pegada), ombros e core', 'Treina a posição exata da prova de isometria na barra (índice: 7 s).', 'Pegada pronada, queixo acima da barra sem apoiar, corpo parado. Registre os segundos no campo de repetições.'],
+  [/barra negativa/, 'Dorsais e bíceps', 'Antebraços, romboides e core', 'Força excêntrica de puxada, que transfere para a sustentação na barra.', 'Comece com o queixo acima da barra (com apoio) e desça devagar, cerca de 5 s, até estender os braços.'],
+  [/suspens.*ativa/, 'Trapézio inferior, romboides e dorsais', 'Antebraços e pegada', 'Ativa as escápulas e melhora o controle na barra.', 'Pendurada com braços estendidos, leve os ombros para baixo e para trás sem dobrar os cotovelos.'],
+  [/suspens/, 'Flexores dos dedos e antebraços (pegada)', 'Dorsais e ombros', 'Resistência de pegada para a isometria.', 'Pendure-se com braços estendidos e ombros relaxados; solte com segurança. Registre os segundos.'],
+  [/farmer/, 'Pegada e antebraços', 'Trapézio, core e estabilizadores do quadril', 'Resistência de pegada e estabilidade do tronco.', 'Halteres ao lado do corpo, tronco ereto; caminhe com passos curtos e controlados.'],
+  [/triang/, 'Dorsais', 'Bíceps, romboides e trapézio médio', 'Puxada com pegada neutra, complementar à barra.', 'Peito alto; puxe o triângulo até o alto do peito levando os cotovelos para baixo e volte controlando.'],
+  [/puxada/, 'Dorsais e bíceps', 'Romboides, trapézio e deltoide posterior', 'Força de puxada vertical, base para a barra fixa.', 'Pegada pronada um pouco mais aberta que os ombros; puxe até o alto do peito sem balançar o tronco.'],
+  [/remada/, 'Dorsais e romboides', 'Bíceps, deltoide posterior e trapézio', 'Equilibra as costas e fortalece a puxada.', 'Joelho e mão apoiados no banco, coluna neutra; puxe o halter em direção ao quadril e desça controlando.'],
+  [/rosca martelo/, 'Braquiorradial e bíceps', 'Antebraços (pegada)', 'Braços e pegada para a sustentação na barra.', 'Pegada neutra, cotovelos junto ao corpo; suba sem balançar e desça devagar.'],
+  [/biceps|rosca/, 'Bíceps', 'Braquial e antebraços', 'Flexão do cotovelo usada na barra fixa.', 'Cotovelos fixos ao lado do corpo; suba sem impulso e desça controlando.'],
+  [/smith/, 'Quadríceps e glúteos', 'Posteriores de coxa, adutores e core', 'Força de pernas para os 50 m e os 2.400 m.', 'Pés à frente da barra na largura do quadril; desça com a coluna neutra e suba empurrando o chão.'],
+  [/leg press/, 'Quadríceps e glúteos', 'Posteriores de coxa e panturrilhas', 'Força de pernas com segurança para a coluna, apoio à corrida.', 'Lombar apoiada; desça sem tirar o quadril do banco e não trave os joelhos.'],
+  [/bulgaro/, 'Quadríceps e glúteos', 'Adutores, posteriores e estabilizadores', 'Força unilateral e equilíbrio para a passada da corrida.', 'Pé de trás no banco; desça o joelho de trás com o tronco estável e suba pela perna da frente.'],
+  [/flexora/, 'Posteriores de coxa', 'Panturrilhas', 'Protege os joelhos e ajuda na aceleração.', 'Eixo alinhado ao joelho; flexione sem tirar o quadril do banco e volte devagar.'],
+  [/pelvica/, 'Glúteos', 'Posteriores de coxa e core', 'Potência de quadril para a arrancada dos 50 m.', 'Costas apoiadas, pés firmes; suba o quadril contraindo os glúteos sem arquear a lombar.'],
+  [/extensora/, 'Quadríceps', 'Estabilizadores do joelho', 'Joelhos mais fortes para o volume de corrida.', 'Estenda as pernas sem travar os joelhos e desça devagar.'],
+  [/abdutora|abducao/, 'Glúteo médio', 'Glúteo mínimo e tensor da fáscia lata', 'Estabiliza quadril e joelhos na corrida.', 'Tronco apoiado; afaste as pernas controlando e volte sem bater as placas.'],
+  [/adutora/, 'Adutores', 'Glúteos', 'Equilíbrio do quadril.', 'Aproxime as pernas controlando e volte devagar.'],
+  [/panturrilha/, 'Panturrilhas (gastrocnêmio e sóleo)', 'Estabilizadores do tornozelo', 'Impulsão e proteção dos tornozelos na corrida.', 'Suba na ponta dos pés com amplitude completa, pause no alto e desça alongando.'],
+  [/tibial/, 'Tibial anterior', 'Estabilizadores do tornozelo', 'Previne dor na canela ao aumentar a corrida.', 'Calcanhares apoiados; eleve a ponta dos pés o máximo possível e desça devagar.'],
+  [/supino.*inclin|inclinado/, 'Peitoral (porção superior)', 'Deltoide anterior e tríceps', 'Equilíbrio do tronco e proteção dos ombros.', 'Escápulas apoiadas; empurre até quase estender os cotovelos e volte controlando.'],
+  [/supino/, 'Peitoral', 'Deltoide anterior e tríceps', 'Equilíbrio entre empurrar e puxar, protegendo os ombros.', 'Escápulas no banco, punhos alinhados; empurre sem travar os cotovelos.'],
+  [/elevacao lateral/, 'Deltoide lateral', 'Trapézio superior e supraespinhal', 'Estabilidade e resistência dos ombros.', 'Cotovelos levemente flexionados; eleve até a altura dos ombros sem impulso.'],
+  [/elevacao frontal/, 'Deltoide anterior', 'Peitoral superior', 'Estabilidade dos ombros.', 'Braços quase estendidos; eleve até a altura dos ombros e desça controlando.'],
+  [/voador inverso|crucifixo inverso/, 'Deltoide posterior e romboides', 'Trapézio médio', 'Postura e controle das escápulas na barra.', 'Peito apoiado; abra os braços na linha dos ombros aproximando as escápulas.'],
+  [/voador|crucifixo/, 'Peitoral', 'Deltoide anterior', 'Equilíbrio muscular do tronco.', 'Cotovelos levemente flexionados; feche os braços à frente do peito e volte controlando.'],
+  [/triceps/, 'Tríceps', 'Antebraços', 'Equilíbrio dos braços e estabilidade do cotovelo.', 'Cotovelos fixos ao lado do corpo; estenda os braços e volte devagar.'],
+  [/abdominal remador/, 'Abdômen (reto abdominal)', 'Flexores do quadril e oblíquos', 'Treina a prova de abdominal remador (índice: 32 em 60 s).', 'Deitada, braços estendidos atrás da cabeça; sente-se flexionando quadril e joelhos ao mesmo tempo, conforme o edital.'],
+  [/hiperextens|banco romano/, 'Eretores da espinha e glúteos', 'Posteriores de coxa', 'Lombar e quadril fortes para a corrida e o abdominal.', 'Quadril apoiado; desça com a coluna neutra e suba até alinhar o corpo, sem hiperestender.'],
+  [/prancha/, 'Core (transverso e reto abdominal)', 'Ombros e glúteos', 'Estabilidade do tronco.', 'Cotovelos sob os ombros, corpo alinhado; não deixe o quadril cair. Registre os segundos.'],
+  [/obliquo/, 'Oblíquos', 'Reto abdominal', 'Estabilidade lateral do tronco.', 'Gire o tronco de forma controlada, sem puxar o pescoço.'],
+  [/bicicleta/, 'Quadríceps e glúteos', 'Panturrilhas e sistema cardiovascular', 'Aquecimento: eleva a temperatura e prepara as articulações.', 'Ritmo leve a moderado por 5 min, joelhos alinhados com os pés.'],
+  [/eliptic/, 'Pernas e glúteos', 'Braços e sistema cardiovascular', 'Aquecimento de baixo impacto.', 'Ritmo leve a moderado por 5 min, postura ereta.'],
+  [/natacao/, 'Sistema cardiovascular e dorsais', 'Ombros e core', 'Condicionamento aeróbio de baixo impacto.', 'Ritmo confortável e respiração regular.'],
+  [/caminhada|corrida/, 'Sistema cardiovascular, quadríceps e panturrilhas', 'Glúteos e core', 'Base aeróbia para os 2.400 m e velocidade para os 50 m.', 'Comece pela caminhada e progrida conforme a adaptação; registre distância, tempo e FC.'],
+];
+function vmInfo(name) { const k = exKey(name); const r = VM_INFO.find(x => x[0].test(k)); return r ? { m: r[1], s: r[2], o: r[3], t: r[4] } : null; }
+function vmInfoHTML(name, mini) {
+  const i = vmInfo(name); if (!i) return '';
+  if (mini) return `<div class="xs mu mt4"><b class="tx">Músculos:</b> ${esc(i.m)} · <span>secundários: ${esc(i.s)}</span></div>`;
+  return `<div class="vm-info mt12"><div class="xs"><b>${esc(name)}</b></div><div class="xs mt4"><b>Principais:</b> ${esc(i.m)}</div><div class="xs"><b>Secundários:</b> ${esc(i.s)}</div><div class="xs mt4"><b>No TAF:</b> ${esc(i.o)}</div><div class="xs mt4 mu"><b class="tx">Execução:</b> ${esc(i.t)}</div></div>`;
+}
+/* ---- recordes pessoais (carga, repetições, volume, isometria) e comparação com o programa anterior ---- */
+function vmPR(key, exclWid, d = D()) {
+  const r = { kg: null, reps: null, vol: null, iso: null }, iso = vmIsoEx(key);
+  const up = (k, v, w) => { if (v > 0 && (!r[k] || v > r[k].v)) r[k] = { v, date: w.date }; };
+  d.workouts.forEach(w => { if (w.status === 'andamento' || w.id === exclWid) return; (w.ex || []).forEach(e => { if (!exSameKey(e.key || exKey(e.name), key)) return; const ds = exDone(e).filter(s => !s.warmup); if (!ds.length) return;
+    if (iso) up('iso', Math.max(...ds.map(s => s.reps)), w); else { up('kg', Math.max(...ds.map(s => s.kg)), w); up('reps', Math.max(...ds.map(s => s.reps)), w); up('vol', exVolume(e), w); } }); });
+  return r;
+}
+function vmCur(e) { const ds = exDone(e).filter(s => !s.warmup), iso = vmIsoEx(e.name); if (!ds.length) return null; return iso ? { iso: Math.max(...ds.map(s => s.reps)) } : { kg: Math.max(...ds.map(s => s.kg)), reps: Math.max(...ds.map(s => s.reps)), vol: exVolume(e) }; }
+const VM_PRL = { kg: ['carga', v => N(v, 1) + ' kg'], reps: ['repetições', v => N(v, 0) + ' reps'], vol: ['volume', v => N(v, 0) + ' kg'], iso: ['isometria', v => N(v, 0) + ' s'] };
+function vmRafa(key, d = D()) {
+  const p = d.programs.find(x => x.id === 'prog-rafaela'); if (!p) return null;
+  const fim = p.closed || p.end, h = exHistory(key, d).filter(x => x.date >= p.start && x.date <= fim && x.kg > 0);
+  return h.length ? { first: h[0], last: h[h.length - 1], max: Math.max(...h.map(x => x.kg)) } : null;
+}
+function vmPRHTML(w, e) {
+  const k = e.key || exKey(e.name), pr = vmPR(k, w.id), cur = vmCur(e), st = exStats(k), rf = vmIsoEx(e.name) ? null : vmRafa(k);
+  const prs = Object.keys(VM_PRL).filter(x => pr[x]).map(x => `${VM_PRL[x][0]} ${VM_PRL[x][1](pr[x].v)} <span class="mu">(${fdate(pr[x].date).slice(0, 5)})</span>`);
+  const novos = cur ? Object.keys(VM_PRL).filter(x => cur[x] > 0 && pr[x] && cur[x] > pr[x].v) : [];
+  const last = st.lastLoad && st.lastLoad.wid !== w.id ? st.lastLoad : null;
+  const ev = rf && last ? last.kg - rf.last.kg : null;
+  return `<div class="vm-pr mt8">${novos.length ? `<div class="chip ok" role="status">${emo('🏆')} Novo recorde de ${novos.map(x => VM_PRL[x][0]).join(', ')}!</div>` : ''}
+   <div class="xs mu mt4">Recorde anterior: ${prs.length ? prs.join(' · ') : 'ainda sem registro'}</div>
+   ${last ? `<div class="xs mu">Última carga usada: <b class="tx">${N(last.kg, 1)} kg</b> (${fdate(last.date).slice(0, 5)})</div>` : ''}
+   ${rf ? `<div class="xs mu">Programa Professora Rafaela: ${N(rf.first.kg, 1)} → ${N(rf.last.kg, 1)} kg (maior ${N(rf.max, 1)} kg)${ev != null ? ` · desde então: <b class="tx">${ev > 0 ? '+' : ''}${N(ev, 1)} kg${rf.last.kg > 0 ? ' (' + (ev > 0 ? '+' : '') + N(ev / rf.last.kg * 100, 0) + '%)' : ''}</b>` : ''}</div>` : ''}</div>`;
+}
+/* ---- resumo permanente de programa concluído ---- */
+function vmResumo(p, d = D()) {
+  const fim = p.closed || p.end || todayISO(), ws = d.workouts.filter(w => w.status !== 'andamento' && w.date >= p.start && w.date <= fim).sort(wCmp), mus = ws.filter(w => w.type === 'musculacao');
+  const a = adherence(p, d), semanas = Math.max(1, Math.round((parseD(fim) - parseD(p.start)) / 6048e5));
+  const ex = {}; mus.forEach(w => (w.ex || []).forEach(e => { const k = exGrp(e.key || exKey(e.name)), en = entryOfEx(w, e); const o = ex[k] || (ex[k] = { name: e.name, h: [], obs: [] }); if (e.tag || e.note) o.obs.push({ date: w.date, tag: e.tag || '', note: e.note || '' }); if (en) o.h.push(en); }));
+  const rows = Object.values(ex).filter(o => o.h.length).map(o => { const L = o.h.filter(x => x.kg > 0), f = L[0], l = L[L.length - 1], mx = L.length ? Math.max(...L.map(x => x.kg)) : 0;
+    return { ...o, n: o.h.length, first: f, last: l, max: mx, pct: f && l && f.kg > 0 ? (l.kg - f.kg) / f.kg * 100 : null, reps: Math.max(0, ...o.h.map(x => x.bestReps)), vol: r2(sum(o.h.map(x => x.vol))), maxVol: Math.max(0, ...o.h.map(x => x.vol)) }; })
+    .sort((x, y) => y.n - x.n);
+  return { p, fim, ws: ws.length, mus: mus.length, fut: ws.filter(w => w.type === 'futevolei').length, cardio: ws.filter(w => w.type === 'cardio').length, porSemana: r2(ws.length / semanas), a, rows, vol: r2(sum(mus.map(wVolume))) };
+}
+function vmResumoSnap(p, d) { const r = vmResumo(p, d); return { geradoEm: todayISO(), inicio: p.start, fim: r.fim, treinos: r.ws, academia: r.mus, futevolei: r.fut, cardio: r.cardio, porSemana: r.porSemana, aderencia: r.a.pct, volume: r.vol, exercicios: r.rows.map(x => ({ nome: x.name, sessoes: x.n, primeira: x.first ? x.first.kg : null, ultima: x.last ? x.last.kg : null, maior: x.max, pct: x.pct == null ? null : Math.round(x.pct), reps: x.reps })) }; }
+function vmConcluidosHTML() {
+  const d = D(), L = sortedProgs(d).filter(p => progStatus(p) === 'concluido'); if (!L.length) return '';
+  return `<section class="card s12"><div class="rowf between mb8"><span class="ttl">Programas concluídos</span></div><div class="list">${L.map(p => { const r = vmResumo(p, d); return `<div class="li"><div class="n"><b class="fw6">${esc(p.name)}</b><small>${fdate(p.start)} a ${fdate(r.fim)} · ${r.ws} treinos · aderência ${r.a.pct}% · ${r.rows.length} exercícios com carga</small></div><button class="btn sm" data-act="vmResumo" data-id="${p.id}">Ver resumo</button></div>`; }).join('')}</div></section>`;
+}
+function vmResumoModal(id) {
+  const d = D(), p = d.programs.find(x => x.id === id); if (!p) return; const r = vmResumo(p, d), k = (l, n, u = '') => `<div class="kpi"><div class="l">${l}</div><div class="n">${n}<small>${u}</small></div></div>`;
+  const charts = r.rows.filter(x => x.h.filter(y => y.kg > 0).length > 1).slice(0, 8).map(x => `<div class="s6"><div class="lbl">${esc(x.name)}</div>${lineChart(x.h.filter(y => y.kg > 0).map(y => ({ l: fdate(y.date).slice(0, 5), v: y.kg })), { h: 120, color: 'var(--g-fitness)', fmt: q => N(q, 1) })}</div>`).join('');
+  const evo = r.rows.filter(x => x.pct != null);
+  openHTML(`<div class="dh"><div><h3>${esc(p.name)}</h3><p>Resumo permanente · ${fdate(p.start)} a ${fdate(r.fim)}${p.pro ? ' · ' + esc(p.pro) : ''}</p></div><button class="ib" data-close aria-label="Fechar">${ic('x')}</button></div><div class="db">
+  <div class="kpis">${k('Treinos realizados', r.ws)}${k('Academia', r.mus)}${k('Futevôlei', r.fut)}${k('Frequência', N(r.porSemana, 1), '/sem.')}${k('Aderência', r.a.pct, '%')}${k('Volume total', N(r.vol, 0), ' kg')}</div>
+  ${evo.length ? `<div class="mk">Evolução de carga (primeira → última)</div><div class="mt8">${barChart(evo.map(x => ({ l: x.name.slice(0, 14), v: Math.max(0, Math.round(x.pct)) })), { h: 160, fmt: v => v + '%' })}</div>` : ''}
+  <div class="mk">Exercícios</div><div class="tbl-w mt8"><table class="tbl"><thead><tr><th>Exercício</th><th class="r">Sessões</th><th class="r">Primeira</th><th class="r">Última</th><th class="r">Maior (PR)</th><th class="r">Evolução</th><th class="r">Melhor série</th><th class="r">Volume</th></tr></thead><tbody>${r.rows.map(x => `<tr><td><button class="lnk" data-act="exModal" data-key="${esc(exKey(x.name))}">${esc(x.name)}</button></td><td class="r tnum">${x.n}</td><td class="r tnum">${x.first ? N(x.first.kg, 1) + ' kg' : '—'}</td><td class="r tnum">${x.last ? N(x.last.kg, 1) + ' kg' : '—'}</td><td class="r tnum">${x.max ? N(x.max, 1) + ' kg' : '—'}</td><td class="r tnum">${x.pct == null ? '—' : (x.pct > 0 ? '+' : '') + N(x.pct, 0) + '%'}</td><td class="r tnum">${x.reps || '—'}</td><td class="r tnum">${N(x.vol, 0)}</td></tr>`).join('')}</tbody></table></div>
+  ${charts ? `<div class="mk">Gráficos de carga</div><div class="grid mt8">${charts}</div>` : ''}
+  <div class="mk">Séries e observações</div><div class="list mt8">${r.rows.map(x => `<details class="pm-res"><summary class="sm"><b>${esc(x.name)}</b> · ${x.n} sessões</summary><div class="xs mt4">${x.h.map(y => `${fdate(y.date).slice(0, 5)}: ${setsTxt(y.setsArr) || '—'}`).join('<br>')}${x.obs.length ? '<br><b>Observações:</b> ' + x.obs.map(o => fdate(o.date).slice(0, 5) + ' ' + esc([o.tag, o.note].filter(Boolean).join(' — '))).join('; ') : ''}</div></details>`).join('')}</div>
+  <div class="lbl mt12">Os registros originais continuam no histórico; este resumo é calculado a partir deles. Os exercícios equivalentes do TREINO TAF compartilham o mesmo histórico de cargas.</div></div><div class="df"><button class="btn pri" data-close>Fechar</button></div>`, true);
+}
+/* ---- migrações únicas: nomes das fichas TAF, ambiente do cardio, encerramento do programa anterior ---- */
+const VM_NOMES = { 'taf27-a': 'Costas, Bíceps, Barra Fixa e Pegada', 'taf27-b': 'Quadríceps, Glúteos e Preparação para Corrida', 'taf27-c': 'Peito, Ombros, Tríceps e Escápulas', 'taf27-d': 'Barra Fixa, Abdominal Remador e Posterior de Coxa', 'taf27-sex': 'Futevôlei', 'taf27-sab': 'Futevôlei ou atividade cardiovascular alternativa', 'taf27-dom': 'Descanso físico' };
+const VM_AMB = { 'taf27-a': 'parque', 'taf27-c': 'esteira', 'taf27-d': 'parque', 'taf27-sab': 'esteira-parque' };
+const VM_AMBL = { parque: 'Parque (externo)', esteira: 'Esteira (interno)', 'esteira-parque': 'Esteira ou parque', pista: 'Pista (externo)', rua: 'Rua (externo)', piscina: 'Piscina', outro: 'Outro' };
+function vmMigrar() {
+  if (isDemo() || !Cloud.engine || !(Cloud.engine.st.rev > 0)) return false;
+  const d = Store.real, s = d.seeds || (d.seeds = {}), taf = d.programs.find(p => p.id === 'prog-taf27'), rafa = d.programs.find(p => p.id === 'prog-rafaela');
+  if (!taf || (s.vmTaf1 && (s.vmRafa1 || !rafa))) return false;
+  Backup.snap('Antes de renomear as fichas TAF e encerrar o programa anterior');
+  if (!s.vmTaf1) {
+    taf.days.forEach(x => { if (VM_NOMES[x.id]) x.name = VM_NOMES[x.id]; (x.atv || []).forEach(a => { if (a.kind === 'cardio' && /caminhada|corrida/i.test(a.nome) && VM_AMB[x.id] && !a.amb) a.amb = VM_AMB[x.id]; }); });
+    d.workouts.forEach(w => { if (w.programId === 'prog-taf27' && VM_NOMES[w.dayId] && /^(Academia [A-D]|Futevôlei ou caminhada\/corrida|Descanso físico obrigatório)$/.test(w.name || '')) w.name = VM_NOMES[w.dayId]; });
+    if (taf.end) taf.end = null; s.vmTaf1 = Date.now();
+  }
+  if (rafa && !s.vmRafa1) {
+    const fim = dateAdd(taf.start, -1);
+    if (!rafa.endPlan) rafa.endPlan = rafa.end || '';
+    if (!rafa.end || rafa.end > fim) rafa.end = fim;
+    if (!rafa.closed) rafa.closed = fim;
+    rafa.resumo = vmResumoSnap(rafa, d); s.vmRafa1 = Date.now();
+  }
+  commit('Programas atualizados'); return true;
+}
+setInterval(() => { try { vmMigrar(); } catch (e) { } }, 4000);
+/* ---- metas de estudo (padrão; o Cowork ajusta por pacote "metas/estudo"; a Gabriela pode editar) ---- */
+const VM_ME = { diasSemana: 5, minDia: 90, questoesDia: 30, revisarErros: true, redacoesSemana: 1, simuladoDia: 6, simuladoHora: '15:00', domingo: 'Corrigir o simulado e planejar a próxima semana', acertoInicial: 70, acertoFinal: 85, acertoAlvo: 70 };
+const VM_MF = { musculacao: 4, cardio: 3, futevoleiDias: [5, 6], natacaoDesde: '2027-01-11', descanso: 0 };
+function vmMetas(E, t, base) {
+  const pk = E.get('metas', t), us = E.get('cfg', 'metas-' + t), rp = E.rec('metas', t), ru = E.rec('cfg', 'metas-' + t);
+  const b = { ...base, ...(pk || {}) }; return us && (!rp || (ru && ru.u >= rp.u)) ? { ...b, ...us } : b;
+}
+function vmEstudo(E = PMe(), T = pmT()) {
+  const M = vmMetas(E, 'estudo', VM_ME), ws = weekStart(T), wk = x => x >= ws && x <= dateAdd(ws, 6), ev = pmEventos(E);
+  const est = E.list('estudo').filter(e => e.feito), dayMin = {}, addMin = (dt, m) => { if (dt) dayMin[dt] = (dayMin[dt] || 0) + m; };
+  est.forEach(e => addMin(String(e.feitoEm || e.data || '').slice(0, 10), +e.min || 0));
+  pmTents(E).forEach(t => addMin(String(t.inicio || '').slice(0, 10), (t.gasto || 0) / 60));
+  E.list('red-txt').forEach(r => addMin(String(r.data || '').slice(0, 10), (r.gasto || 0) / 60));
+  const qDia = {}; ev.forEach(e => { const dt = String(e.data || '').slice(0, 10); if (dt) qDia[dt] = (qDia[dt] || 0) + 1; });
+  ev.forEach(e => { const dt = String(e.data || '').slice(0, 10); if (dt && !dayMin[dt]) dayMin[dt] = 0.01; });
+  const dias = Object.keys(dayMin).filter(x => wk(x) && dayMin[x] > 0).length;
+  const evW = ev.filter(e => wk(String(e.data || '').slice(0, 10))), pctW = evW.length ? Math.round(evW.filter(e => e.certa).length / evW.length * 100) : null;
+  const errosPend = E.list('erro').filter(e => !e.resolvido && e.revisarEm <= T).length;
+  const red = E.list('red-txt').filter(r => r.status === 'entregue' && wk(String(r.data || '').slice(0, 10))).length;
+  const sab = dateAdd(ws, 5), sim = pmEntregues(E).filter(t => t.tipo === 'simulado' && wk(String(t.fim || '').slice(0, 10))).length;
+  const semanas = []; for (let i = 5; i >= 0; i--) { const s0 = dateAdd(ws, -7 * i), s1 = dateAdd(s0, 6), e2 = ev.filter(e => { const dt = String(e.data || '').slice(0, 10); return dt >= s0 && dt <= s1; }); semanas.push({ l: fdate(s0).slice(0, 5), min: Math.round(sum(Object.keys(dayMin).filter(x => x >= s0 && x <= s1).map(x => dayMin[x]))), pct: e2.length ? Math.round(e2.filter(e => e.certa).length / e2.length * 100) : null }); }
+  return { M, dias, minHoje: Math.round(dayMin[T] || 0), qHoje: qDia[T] || 0, pctW, errosPend, red, sim, sab, semanas, domingoFeito: !!E.get('cfg', 'domingo-' + ws), ws };
+}
+function vmFisico(d = D(), T = todayISO()) {
+  const ws = weekStart(T), wk = w => w.date >= ws && w.date <= dateAdd(ws, 6) && w.status !== 'andamento', W = d.workouts.filter(wk);
+  return { M: VM_MF, mus: W.filter(w => w.type === 'musculacao').length, cardio: W.filter(w => w.type === 'cardio').length, fut: W.filter(w => w.type === 'futevolei').length, nat: W.filter(w => /nata/i.test(w.kind || w.name || '')).length, dom: W.filter(w => parseD(w.date).getDay() === 0).length };
+}
+const vmBar = (l, v, m, u = '') => `<div class="li"><div class="n">${l}<small>${N(v, 0)}${u} de ${N(m, 0)}${u}</small>${pbar(m ? Math.min(100, v / m * 100) : 0, 't')}</div><div class="v">${v >= m ? '✓' : ''}</div></div>`;
+function vmMetasView(E) {
+  const r = vmEstudo(E), M = r.M, s = pmStats(E), T = pmT();
+  const disc = Object.entries(s.porDisc).map(([k, o]) => { const dd = E.get('disciplinas', k); return { n: dd ? dd.nome : k, p: pmPct(o.a, o.t), t: o.t }; }).sort((a, b) => a.p - b.p);
+  return `<div class="grid"><section class="card s6"><div class="ch"><span class="ttl">Metas de estudo</span><span class="grow"></span><button class="btn sm" data-act="vmMetasEdit">${ic('pencil', 's')} Ajustar</button></div><div class="list mt8">
+   ${vmBar('Dias de estudo nesta semana', r.dias, M.diasSemana)}${vmBar('Estudo hoje', r.minHoje, M.minDia, ' min')}${vmBar('Questões hoje', r.qHoje, M.questoesDia)}${vmBar('Redações nesta semana', r.red, M.redacoesSemana)}
+   <div class="li"><div class="n">Erros para revisar<small>${M.revisarErros ? 'revisar no caderno de erros' : 'meta desativada'}</small></div><div class="v">${r.errosPend ? `<button class="btn sm" data-act="pmGoto" data-t="desempenho" data-s="erros">${r.errosPend}</button>` : '✓'}</div></div>
+   <div class="li"><div class="n">Simulado semanal<small>${WDL[M.simuladoDia]}, ${fdate(r.sab).slice(0, 5)} às ${esc(M.simuladoHora)}</small></div><div class="v">${r.sim ? '✓' : `<button class="btn sm" data-act="pmGoto" data-t="provas" data-s="simulados">Abrir</button>`}</div></div>
+   <div class="li"><button class="pm-ck ${r.domingoFeito ? 'on' : ''}" data-act="vmDomingo" aria-pressed="${r.domingoFeito}" aria-label="Marcar correção e planejamento de domingo"></button><div class="n">Domingo<small>${esc(M.domingo)}</small></div></div>
+   <div class="li"><div class="n">Acertos nesta semana<small>alvo atual ${M.acertoAlvo}% · objetivo ${M.acertoFinal}% ou mais</small></div><div class="v">${r.pctW == null ? '—' : r.pctW + '%'}</div></div></div>
+   <div class="lbl mt8">Metas iniciais. O Cowork pode ajustá-las pelos pacotes semanais, sem novo deploy.</div></section>
+  <section class="card s6"><div class="ch"><span class="ttl">Evolução semanal</span></div>${lineChart(r.semanas.map(x => ({ l: x.l, v: x.min })), { h: 130, color: 'var(--bl)', fmt: v => N(v, 0) + ' min' })}${r.semanas.some(x => x.pct != null) ? `<div class="lbl mt8">Acertos por semana</div>${lineChart(r.semanas.filter(x => x.pct != null).map(x => ({ l: x.l, v: x.pct })), { h: 110, color: 'var(--teal)', fmt: v => v + '%', target: M.acertoAlvo, targetLabel: 'Alvo' })}` : ''}
+   <div class="kpis mt12"><div class="kpi"><div class="l">Horas estudadas</div><div class="n">${N(s.horas, 1)}</div></div><div class="kpi"><div class="l">Acertos (geral)</div><div class="n">${s.total ? s.pct + '<small>%</small>' : '—'}</div></div><div class="kpi"><div class="l">Questões</div><div class="n">${s.respondidas}</div></div></div></section>
+  <section class="card s12"><div class="ch"><span class="ttl">Desempenho por matéria</span></div>${disc.length ? `<div class="list mt8">${disc.map(x => `<div class="li"><div class="n">${esc(x.n)}<small>${x.t} questões</small>${pbar(x.p, x.p >= M.acertoAlvo ? 't' : '')}</div><div class="v">${x.p}%</div></div>`).join('')}</div>` : emptyBox('chart', 'Sem questões respondidas', 'Resolva questões e provas para ver o desempenho por matéria.')}</section></div>`;
+}
+function vmMetasForm() {
+  const E = PMe(), M = vmMetas(E, 'estudo', VM_ME);
+  openForm({ title: 'Metas de estudo', sub: 'Valores iniciais; o Cowork pode ajustar depois.', submit: 'Salvar', fields: [
+    { k: 'diasSemana', label: 'Dias de estudo por semana', type: 'number', half: true }, { k: 'minDia', label: 'Minutos por dia', type: 'number', half: true },
+    { k: 'questoesDia', label: 'Questões por dia de estudo', type: 'number', half: true }, { k: 'redacoesSemana', label: 'Redações por semana', type: 'number', half: true },
+    { k: 'simuladoHora', label: 'Horário do simulado de sábado', type: 'time', half: true }, { k: 'acertoAlvo', label: 'Alvo atual de acertos (%)', type: 'number', half: true },
+    { k: 'acertoFinal', label: 'Objetivo final de acertos (%)', type: 'number', half: true }], values: M,
+    onSubmit(v) { E.put('cfg', 'metas-estudo', { id: 'metas-estudo', diasSemana: clamp(Math.round(+v.diasSemana || 5), 1, 7), minDia: Math.max(10, Math.round(+v.minDia || 90)), questoesDia: Math.max(0, Math.round(+v.questoesDia || 0)), redacoesSemana: Math.max(0, Math.round(+v.redacoesSemana || 0)), simuladoHora: v.simuladoHora || '15:00', acertoAlvo: clamp(Math.round(+v.acertoAlvo || 70), 0, 100), acertoFinal: clamp(Math.round(+v.acertoFinal || 85), 0, 100) }); render(); toast('Metas salvas'); } });
+}
+function vmFisicoCard(E) {
+  const f = vmFisico(), d = D(), T = pmT(), ref = pmTafRef(E), tests = pmTafTests(d);
+  const best = m => { let b = null; tests.forEach(w => { const v = w.taf[m.k]; if (v == null || v === '' || !isFinite(+v)) return; if (b == null || (m.sent === 'maior' ? +v > b : +v < b)) b = +v; }); return b; };
+  return `<section class="card s12"><div class="ch"><span class="ttl">Metas físicas da semana</span></div><div class="grid mt8"><div class="s6"><div class="list">
+   ${vmBar('Musculação', f.mus, f.M.musculacao)}${vmBar('Sessões cardiovasculares', f.cardio, f.M.cardio)}
+   <div class="li"><div class="n">Futevôlei<small>sextas e sábados</small></div><div class="v">${f.fut}</div></div>
+   <div class="li"><div class="n">Natação<small>${T >= f.M.natacaoDesde ? 'em andamento' : 'a partir de ' + fdate(f.M.natacaoDesde)}</small></div><div class="v">${f.nat}</div></div>
+   <div class="li"><div class="n">Domingo: descanso físico<small>${f.dom ? 'houve treino no domingo' : 'respeitado'}</small></div><div class="v">${f.dom ? '!' : '✓'}</div></div></div>
+   <div class="lbl mt8">Sem aumentos obrigatórios: a progressão considera desempenho e recuperação.</div></div>
+   <div class="s6"><div class="tbl-w"><table class="tbl"><thead><tr><th>Prova (índice feminino)</th><th class="r">Atual</th><th class="r">Melhor</th><th class="r">Falta</th></tr></thead><tbody>${PM_TAFM.map(m => { const r = ref[m.k], l = pmTafLast(d)[m.k], b = best(r); const falta = b == null ? null : r.sent === 'maior' ? r.ref - b : b - r.ref;
+     return `<tr><td>${esc(m.nome)}<div class="xs mu">${esc(r.txt || m.fmt(r.ref))}</div></td><td class="r tnum">${l ? m.fmt(l.v) : '—'}</td><td class="r tnum">${b == null ? '—' : m.fmt(b)}</td><td class="r tnum">${b == null ? 'sem teste' : falta <= 0 ? '✓ atingido' : m.fmt(falta)}</td></tr>`; }).join('')}</tbody></table></div>
+   <div class="lbl mt8">Índices do Edital DP-4/321/26, Anexo D. Só aparecem resultados registrados por você.</div></div></div></section>`;
+}
+/* ---- cardio: ambiente, ritmo e velocidade ---- */
+function vmCardioKpis(w) {
+  const k = (l, n) => `<div class="kpi"><div class="l">${l}</div><div class="n" style="font-size:16px">${n}</div></div>`, km = +w.km || 0, mi = +w.min || 0;
+  const pace = km > 0 && mi > 0 ? mi / km : 0;
+  return (pace ? k('Ritmo', Math.floor(pace) + ':' + pad(Math.round(pace % 1 * 60) % 60) + '<small> /km</small>') + k('Velocidade', N(km / (mi / 60), 1) + '<small> km/h</small>') : '') + (w.fc ? k('FC média', w.fc + '<small> bpm</small>') : '') + (w.amb ? k('Ambiente', esc(VM_AMBL[w.amb] || w.amb)) : '');
+}
+/* ---- painel do dia (Visão Geral) ---- */
+function vgPainelDia() {
+  let E; try { E = PMe(); } catch (e) { return ''; }
+  const d = D(), T = todayISO(), wd = parseD(T).getDay(), its = pmDiaItens(E, T), rev = pmRevisoes(E).filter(r => !r.feito && r.due <= T), err = E.list('erro').filter(e => !e.resolvido && e.revisarEm <= T).length, fl = pmFlashDue(E, T).length;
+  const provas = E.list('provas').filter(p => { const dt = pmProvaData(E, p), t = pmTents(E).filter(x => x.prova === p.id).pop(); return dt && dt <= T && !(t && t.status === 'entregue') && !its.some(i => i.ref === p.id); });
+  const pend = pmPendencias(E, T).filter(p => !p.fech && p.prazo && p.prazo <= dateAdd(T, 7)), docs = pmDocumentos(E).filter(x => x.exig === 'obrigatorio' && !['Pronto', 'Enviado', 'Confirmado', 'Não se aplica'].includes(x.st)).length;
+  const pg = progForDate(T, d), day = pg && progDay(pg, wd, T), tw = d.workouts.filter(w => w.date === T && w.status !== 'andamento'), cur = inProgress(d), atv = ftAtv(day, T);
+  const lastTaf = pmTafTests(d).pop(), tafDue = !lastTaf || daysBetween(lastTaf.date, T) >= 14;
+  const r = vmEstudo(E, T), f = vmFisico(d, T);
+  const feitos = its.filter(i => i.feito).length + (tw.length ? 1 : 0), total = its.length + (day && day.kind !== 'descanso' && wd !== 0 ? 1 : 0);
+  const prox = []; for (let i = 1; i <= 3; i++) { const dt = dateAdd(T, i), n = pmDiaItens(E, dt).length, dy = pg && progDay(pg, parseD(dt).getDay(), dt); prox.push(`<div class="li"><div class="n">${WDL[parseD(dt).getDay()]}, ${fdate(dt).slice(0, 5)}<small>${n} atividade(s) de estudo${dy ? ' · ' + esc(dy.name) : ''}</small></div></div>`); }
+  const treino = wd === 0 ? `<div class="li"><span class="emo m" aria-hidden="true">🌙</span><div class="n">Descanso físico<small>Domingo</small></div></div>`
+    : `<div class="li"><span class="emo m" aria-hidden="true">${tw.length ? '✅' : day ? fichaEmo(day) : '🏋️‍♀️'}</span><div class="n">${day ? esc(day.name) : 'Sem treino previsto'}<small>${tw.length ? 'registrado: ' + esc(tw.map(wLabel).join(' + ')) : pg ? esc(pg.name) : ''}</small></div>${cur ? `<button class="btn sm pri" data-act="resumeSess" data-id="${cur.id}">Retomar</button>` : !tw.length && day && day.kind === 'musculacao' ? `<button class="btn sm pri" data-act="startSess" data-pid="${pg.id}" data-did="${day.id}">Iniciar</button>` : ''}</div>`
+      + atv.filter(a => a.kind !== 'prova').map(a => { const k = (day.atv || []).indexOf(a), feito = d.workouts.some(w => w.date === T && (w.type === 'cardio' || w.type === 'futevolei') && (w.name === a.nome || (w.kind || '') === (a.cardio || ''))); return `<div class="li"><span class="emo m" aria-hidden="true">${feito ? '✅' : a.kind === 'futevolei' ? '🏐' : /nata/i.test(a.nome) ? '🏊‍♀️' : '🏃‍♀️'}</span><div class="n">${esc(a.nome)}<small>${a.amb ? esc(VM_AMBL[a.amb] || a.amb) : esc(a.detalhe || '')}</small></div>${feito ? '' : `<button class="btn sm" data-act="ftAtvReg" data-d="${day.id}" data-k="${k}">Registrar</button>`}</div>`; }).join('');
+  return `<section class="card s12 vm-dia"><div class="ch"><span class="ttl">Painel do dia</span><span class="grow"></span><span class="lbl">${feitos} de ${total} concluídas</span></div>${pbar(total ? feitos / total * 100 : 0, 't')}
+  <div class="grid mt12"><div class="s6"><div class="lbl">Estudos (PMESP 2027)</div><div class="list">${its.map(it => pmItemRow(E, it, T)).join('') || `<div class="li"><div class="n sm mu">Nada programado no plano de hoje</div></div>`}
+   ${provas.map(p => pmItemRow(E, { tipo: 'prova', ref: p.id, titulo: p.titulo, min: p.tempoMin, eid: 'prova_' + p.id, data: T }, T)).join('')}
+   ${rev.length ? `<div class="li"><div class="n">Revisões programadas<small>${rev.length} para hoje ou atrasadas</small></div><button class="btn sm" data-act="pmGoto" data-t="desempenho" data-s="revisoes">Revisar</button></div>` : ''}
+   ${err ? `<div class="li"><div class="n">Caderno de erros<small>${err} questão(ões) para revisar</small></div><button class="btn sm" data-act="pmGoto" data-t="desempenho" data-s="erros">Abrir</button></div>` : ''}
+   ${fl ? `<div class="li"><div class="n">Flashcards<small>${fl} para hoje</small></div><button class="btn sm" data-act="pmGoto" data-t="desempenho" data-s="flash">Estudar</button></div>` : ''}
+   <div class="li"><div class="n">Questões<small>${r.qHoje} de ${r.M.questoesDia} hoje</small></div><button class="btn sm" data-act="pmGoto" data-t="estudos" data-s="banco">Resolver</button></div>
+   ${wd === 6 ? `<div class="li"><div class="n">Simulado semanal<small>hoje às ${esc(r.M.simuladoHora)}</small></div><button class="btn sm" data-act="pmGoto" data-t="provas" data-s="simulados">Abrir</button></div>` : ''}
+   ${wd === 0 ? `<div class="li"><button class="pm-ck ${r.domingoFeito ? 'on' : ''}" data-act="vmDomingo" aria-pressed="${r.domingoFeito}" aria-label="Marcar correção e planejamento"></button><div class="n">${esc(r.M.domingo)}</div></div>` : ''}</div></div>
+  <div class="s6"><div class="lbl">Treino e atividade física</div><div class="list">${treino}
+   ${tafDue && wd !== 0 ? `<div class="li"><div class="n">Teste físico do TAF<small>${lastTaf ? 'último em ' + fdate(lastTaf.date) + ' · a cada 2 semanas' : 'nenhum teste registrado'}</small></div><button class="btn sm" data-act="add" data-v="taf">Registrar teste</button></div>` : ''}</div>
+   <div class="lbl mt12">Prazos e documentos</div><div class="list">${pend.map(p => `<div class="li"><div class="n">${esc(p.titulo)}<small>${p.prazo < T ? 'Prazo vencido em ' : 'Prazo: '}${fdate(p.prazo)}</small></div><span class="chip ${pmStCls(p.st)}">${esc(p.st)}</span></div>`).join('')}${docs ? `<div class="li"><div class="n">Documentos obrigatórios a providenciar<small>${docs} pendente(s)</small></div><button class="btn sm" data-act="pmGoto" data-t="concurso" data-s="documentos">Ver</button></div>` : ''}${!pend.length && !docs ? `<div class="li"><div class="n sm mu">Nenhum prazo nos próximos 7 dias</div></div>` : ''}</div></div>
+  <div class="s6"><div class="lbl">Progresso da semana</div><div class="list">${vmBar('Dias de estudo', r.dias, r.M.diasSemana)}${vmBar('Musculação', f.mus, f.M.musculacao)}${vmBar('Cardio', f.cardio, f.M.cardio)}</div></div>
+  <div class="s6"><div class="lbl">Próximas atividades</div><div class="list">${prox.join('')}</div></div></div>
+  <div class="rowf wrap mt12"><button class="btn sm" data-act="nav" data-p="pmesp">${emo('👮‍♀️')} PMESP 2027</button><button class="btn sm" data-act="nav" data-p="fit">${emo('🏋️‍♀️')} Fitness</button></div></section>`;
+}
+Object.assign(ACT, {
+  vmResumo: el => vmResumoModal(el.dataset.id),
+  vmMetasEdit: () => vmMetasForm(),
+  vmDomingo: () => { const E = PMe(), k = 'domingo-' + weekStart(pmT()), cur = E.get('cfg', k); E.put('cfg', k, { id: k, feito: !cur || !cur.feito, em: new Date().toISOString() }); render(); },
+});
+if (!PM_TYPES.includes('metas')) PM_TYPES.push('metas');
+if (!PM_SUBS.desempenho.some(x => x[0] === 'metas')) PM_SUBS.desempenho.unshift(['metas', 'Metas']);
+/* ===== VIDA-MELHORIAS-END ===== */
 
 (function boot() {
   setTheme(UI.theme || 'light');
