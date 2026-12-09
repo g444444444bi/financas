@@ -2715,12 +2715,22 @@ function cPrograma() {
 }
 
 /* ---------- PROGRAMA ---------- */
+/* semana do programa: o PADRÃO por dia da semana; a alteração excepcional da data e o que foi realizado aparecem como marcas (nada é marcado sozinho) */
+const progStdDay = (p, wd, dt) => { if (!p) return null; const t = progTemp(p, dt), id = t && t.map[wd], r = id && p.days.find(x => x.id === id); return r || p.days.find(x => x.wd === wd) || null; };
+function progWeekInfo(p, T = todayISO(), d = D()) {
+  const ws = dateAdd(T, -((parseD(T).getDay() + 6) % 7)), fim = progEnd(p);
+  return WD_ORDER.map(wd => { const date = dateAdd(ws, (wd + 6) % 7), std = progStdDay(p, wd, date); if (!std) return null;
+    const eid = p.exceptions && p.exceptions[date], exc = eid && eid !== std.id ? p.days.find(x => x.id === eid) || null : null;
+    return { ...std, wd, date, exc, feitos: d.workouts.filter(w => w.date === date && w.status !== 'andamento'), fora: date < p.start || !!(fim && date > fim) };
+  }).filter(Boolean);
+}
+const progWeekTags = x => `${x.exc ? `<div class="mt4"><span class="pill am">Só em ${fdate(x.date).slice(0, 5)}: ${esc(x.exc.name)}</span></div>` : ''}${x.feitos.length ? `<div class="mt4"><span class="pill gr">✓ Realizado ${fdate(x.date).slice(0, 5)}: ${esc(x.feitos.map(wLabel).join(', '))}</span></div>` : ''}${x.fora && !x.feitos.length ? `<div class="xs mu mt4">${fdate(x.date).slice(0, 5)}: fora do período deste programa</div>` : ''}`;
 function vPrograma() {
   const d = D(), progs = sortedProgs(d);
   if (!progs.length) return `<section class="card">${emptyBox('dumbbell', 'Nenhum programa de treino', 'Cadastre o programa da sua professora.', 'Novo programa', 'progForm')}</section>`;
   if (!S.progSel || !d.programs.some(p => p.id === S.progSel)) S.progSel = (activeProg(d) || progs[0]).id;
   const p = d.programs.find(x => x.id === S.progSel), st = progStatus(p), a = adherence(p, d), cur = inProgress(d), tw = fitDates(d)[todayISO()];
-  const days = progWeek(p, todayISO());
+  const days = progWeekInfo(p, todayISO(), d);
   const day = S.dayOpen && p.days.find(x => x.id === S.dayOpen);
   const cmpA = d.programs.find(x => x.id === S.cmpA) || progs[1] || progs[0], cmpB = d.programs.find(x => x.id === S.cmpB) || progs[0];
   const m1 = cmpA && progMetrics(cmpA, d), m2 = cmpB && progMetrics(cmpB, d);
@@ -2731,8 +2741,8 @@ function vPrograma() {
    <div class="lbl mt8">${p.pro ? 'Profissional: ' + esc(p.pro) + ' · ' : ''}${progPeriod(p)}${p.goal ? ' · Objetivo: ' + esc(p.goal) : ''}</div>${p.notes ? `<div class="lbl mt4">${esc(p.notes)}</div>` : ''}${progTempNote(p)}
    <div class="kpis mt12"><div class="kpi"><div class="l">Treinos planejados</div><div class="n">${a.planned}</div></div><div class="kpi"><div class="l">Realizados</div><div class="n">${a.realized}</div></div><div class="kpi"><div class="l">Perdidos</div><div class="n">${a.missed}</div></div><div class="kpi"><div class="l">Aderência</div><div class="n">${a.pct}<small>%</small></div></div></div>
    <div class="rowf wrap mt16"><button class="btn sm pri" data-act="progForm">${ic('plus', 's')} Novo programa</button><button class="btn sm" data-act="progImport">${ic('plus', 's')} Importar programa</button><button class="btn sm" data-act="progEdit" data-id="${p.id}">${ic('pencil', 's')} Editar</button>${st === 'concluido' && p.closed ? `<button class="btn sm" data-act="progReopen" data-id="${p.id}">Reabrir programa</button>` : st === 'andamento' ? `<button class="btn sm" data-act="progClose" data-id="${p.id}">Encerrar programa</button>` : ''}<button class="btn sm gh dng" data-act="del" data-t="prog" data-id="${p.id}">${ic('trash', 's')} Excluir</button></div></section>
-  ${day ? `<div class="s12">${vDia(p, day)}</div>` : `<section class="card s12"><div class="rowf between mb8"><span class="ttl">Rotina semanal</span><button class="btn sm" data-act="dayEdit" data-pid="${p.id}">${ic('plus', 's')} Dia</button></div>
-   <div class="cardlist" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${days.map(x => { const ts = x.wd === parseD(todayISO()).getDay() && st === 'andamento'; return `<div class="goal clk" data-act="dayOpen" data-id="${x.id}" style="cursor:pointer;${ts ? 'border-color:var(--bl)' : ''}"><div class="rowf between"><span class="pill ${ts ? 'bl' : ''}">${WD3[x.wd]}${ts ? ' · hoje' : ''}</span><span class="pill">${KIND_L[x.kind] || x.kind}</span></div><b class="fw7">${emo(fichaEmo(x))} ${esc(x.name)}</b><div class="lbl">${x.kind === 'musculacao' ? x.ex.length + ' exercício' + (x.ex.length === 1 ? '' : 's') : x.kind === 'descanso' ? 'Sem treino' : 'Registro rápido'}</div>${x.kind !== 'descanso' && ts && !tw && !cur ? `<button class="btn sm pri" data-act="startSess" data-pid="${p.id}" data-did="${x.id}">${ic('play', 's')} Iniciar</button>` : ''}</div>`; }).join('')}</div></section>${cDemos(p)}`}
+  ${day ? `<div class="s12">${vDia(p, day)}</div>` : `<section class="card s12"><div class="rowf between mb8"><span class="ttl">Rotina semanal padrão</span><button class="btn sm" data-act="dayEdit" data-pid="${p.id}">${ic('plus', 's')} Dia</button></div>
+   <div class="cardlist" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">${days.map(x => { const ts = x.wd === parseD(todayISO()).getDay() && st === 'andamento'; return `<div class="goal clk" data-act="dayOpen" data-id="${x.id}" style="cursor:pointer;${ts ? 'border-color:var(--bl)' : ''}"><div class="rowf between"><span class="pill ${ts ? 'bl' : ''}">${WD3[x.wd]}${ts ? ' · hoje' : ''}</span><span class="pill">${KIND_L[x.kind] || x.kind}</span></div><b class="fw7">${emo(fichaEmo(x))} ${esc(x.name)}</b><div class="lbl">${x.kind === 'musculacao' ? x.ex.length + ' exercício' + (x.ex.length === 1 ? '' : 's') : x.kind === 'descanso' ? 'Sem treino' : 'Registro rápido'}</div>${progWeekTags(x)}${(x.exc || x).kind !== 'descanso' && ts && !tw && !cur ? `<button class="btn sm pri" data-act="startSess" data-pid="${p.id}" data-did="${(x.exc || x).id}">${ic('play', 's')} Iniciar</button>` : ''}</div>`; }).join('')}</div></section>${cDemos(p)}`}
   ${vmConcluidosHTML()}<section class="card s12"><div class="rowf between mb8"><span class="ttl">Todos os programas</span></div><div class="tbl-w"><table class="tbl"><thead><tr><th>Programa</th><th>Período</th><th>Status</th><th class="r">Treinos</th><th class="r">Aderência</th><th></th></tr></thead><tbody>${progs.map(x => { const mm = progMetrics(x, d); return `<tr><td><b class="fw6">${esc(x.name)}</b>${x.pro ? `<div class="xs mu">${esc(x.pro)}</div>` : ''}</td><td>${progPeriod(x)}</td><td>${progPill(x)}</td><td class="r tnum">${mm.ws}</td><td class="r tnum">${mm.adh.pct}%</td><td class="r"><button class="btn sm" data-act="progPick" data-id="${x.id}">Abrir</button></td></tr>`; }).join('')}</tbody></table></div></section>
   ${progs.length > 1 ? `<section class="card s12"><div class="rowf wrap between mb8"><span class="ttl">Comparar programas</span><div class="rowf wrap"><select class="inp" style="width:auto;padding-right:34px" data-act="cmpSel" data-w="A" aria-label="Programa A">${progs.map(x => `<option value="${x.id}" ${x.id === cmpA.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="mu">vs.</span><select class="inp" style="width:auto;padding-right:34px" data-act="cmpSel" data-w="B" aria-label="Programa B">${progs.map(x => `<option value="${x.id}" ${x.id === cmpB.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div>
    <div class="tbl-w"><table class="tbl"><thead><tr><th></th><th class="r">${esc(cmpA.name)}</th><th class="r">${esc(cmpB.name)}</th><th class="r">Diferença</th></tr></thead><tbody>
@@ -3980,8 +3990,8 @@ Object.assign(ACT, {
   hideSens: () => { D().settings.hideSensitive = !D().settings.hideSensitive; commit(D().settings.hideSensitive ? 'Informações sensíveis ocultadas' : 'Informações sensíveis visíveis'); },
 });
 CHG.photoSel = el => { S['photo' + el.dataset.w] = el.value; render(); };
-const fitTabsExtra = () => [['avaliacao', 'Avaliação'], ['evolucao', 'Evolução']];
-const fitTabBody = t => t === 'avaliacao' ? `<div class="grid">${secAvalCards()}${evalList()}</div>` : t === 'evolucao' ? `<div class="grid">${secPeso()}${secFotos()}</div>` : '';
+const fitTabsExtra = () => [['avaliacao', 'Avaliação'], ['evolucao', 'Evolução'], ['strava', 'Strava']];
+const fitTabBody = t => t === 'strava' ? stView() : t === 'avaliacao' ? `<div class="grid">${secAvalCards()}${evalList()}</div>` : t === 'evolucao' ? `<div class="grid">${secPeso()}${secFotos()}</div>` : '';
 
 
 /* =====================================================================
@@ -5759,7 +5769,7 @@ function vDia(p, day) {
   const d = D(), cur = inProgress(d), same = cur && cur.dayId === day.id && cur.date === todayISO(), E = fichaEmo(day);
   const tw = d.workouts.filter(w => w.dayId === day.id && w.date === todayISO()).sort((a, b) => (b.status === 'andamento') - (a.status === 'andamento'))[0];
   const nSets = sum(day.ex.map(e => +e.sets || 0)), nDemo = day.ex.filter(e => demoOf(e.id).linked).length, nPend = day.ex.filter(e => demoOf(e.id).pend).length;
-  return `<section class="card"><div class="rowf wrap between"><div class="rowf"><button class="ib bord" data-act="closeDay" aria-label="Voltar">${ic('left', 's')}</button><div><div class="md2">${emo(E)} ${(w => (w.length ? w : [day.wd]).map((x, i) => i ? WDL[x].toLowerCase() : WDL[x]).join(' e '))(progWeek(p, todayISO()).filter(x => x.id === day.id).map(x => x.wd))} · ${esc(day.name)}</div><div class="lbl">${esc(p.name)}${p.pro ? ' · ' + esc(p.pro) : ''} · ${progPeriod(p)}</div></div></div>
+  return `<section class="card"><div class="rowf wrap between"><div class="rowf"><button class="ib bord" data-act="closeDay" aria-label="Voltar">${ic('left', 's')}</button><div><div class="md2">${emo(E)} ${(w => (w.length ? w : [day.wd]).map((x, i) => i ? WDL[x].toLowerCase() : WDL[x]).join(' e '))(progWeekInfo(p).filter(x => x.id === day.id).map(x => x.wd))} · ${esc(day.name)}</div><div class="lbl">${esc(p.name)}${p.pro ? ' · ' + esc(p.pro) : ''} · ${progPeriod(p)}</div></div></div>
    <div class="rowf wrap">${day.kind === 'descanso' ? '' : `<button class="btn pri sm" data-act="startSess" data-pid="${p.id}" data-did="${day.id}">${ic('play', 's')} ${same ? 'Retomar treino' : 'Iniciar treino'}</button>`}<button class="btn sm" data-act="dayEdit" data-pid="${p.id}" data-id="${day.id}">${ic('pencil', 's')} Editar dia</button></div></div>
   ${day.kind === 'descanso' ? `<div class="mt16">${emptyBox('moon', 'Dia de descanso', 'Nenhum treino previsto neste dia.')}</div>` : day.kind === 'futevolei' ? `<div class="mt16">${emptyBox('activity', 'Futevôlei', 'Use "Iniciar treino" para registrar data, horário, duração e intensidade.')}</div>` : `
   <div class="rowf wrap between mt16"><div class="rowf wrap" style="gap:6px"><span class="chip mu">${day.ex.length} exercícios</span><span class="chip mu">${nSets} séries</span><span class="chip ${nDemo ? 'roxo' : 'mu'}">${nDemo} com demonstração</span>${nPend ? `<span class="chip am">${nPend} para conferir</span>` : ''}</div><button class="btn sm" data-act="exPlanEdit" data-pid="${p.id}" data-did="${day.id}">${ic('plus', 's')} Adicionar exercício</button></div>
@@ -5825,9 +5835,9 @@ function fitWeekHTML(d = D()) {
 }
 function progRotinaCard() {
   const d = D(), p = activeProg(d) || sortedProgs(d)[0]; if (!p) return '';
-  const days = progWeek(p, todayISO());
-  return `<section class="card s6"><div class="rowf between mb8"><span class="ttl">Rotina semanal <small>${esc(p.name)}</small></span><button class="btn sm" data-act="fitTab" data-v="programa">Abrir programa</button></div>
-  <div class="list">${days.map(x => `<div class="li clk" data-act="dayOpen" data-id="${x.id}"><div class="ico t"><b class="xs">${WD3[x.wd].toUpperCase()}</b></div><div class="n"><b class="fw6">${emo(fichaEmo(x))} ${esc(x.name)}</b><small>${KIND_L[x.kind]}${x.kind === 'musculacao' ? ' · ' + x.ex.length + ' exercício' + (x.ex.length === 1 ? '' : 's') : ''}</small></div>${ic('right', 's')}</div>`).join('')}</div></section>`;
+  const days = progWeekInfo(p, todayISO(), d);
+  return `<section class="card s6"><div class="rowf between mb8"><span class="ttl">Rotina semanal padrão <small>${esc(p.name)}</small></span><button class="btn sm" data-act="fitTab" data-v="programa">Abrir programa</button></div>
+  <div class="list">${days.map(x => `<div class="li clk" data-act="dayOpen" data-id="${x.id}"><div class="ico t"><b class="xs">${WD3[x.wd].toUpperCase()}</b></div><div class="n"><b class="fw6">${emo(fichaEmo(x))} ${esc(x.name)}</b><small>${KIND_L[x.kind]}${x.kind === 'musculacao' ? ' · ' + x.ex.length + ' exercício' + (x.ex.length === 1 ? '' : 's') : ''}</small>${progWeekTags(x)}</div>${ic('right', 's')}</div>`).join('')}</div></section>`;
 }
 function cFitHero() {
   const d = D(), f = fitStats(d), T = f.T, ym = T.slice(0, 7), st = dayState(T, d), pg = activeProg(d), pd = st.pd && st.pd.kind !== 'descanso' ? st.pd : null, pgd = progForDate(T, d), cur = inProgress(d);
@@ -7406,7 +7416,8 @@ function vmEstudo(E = PMe(), T = pmT()) {
 }
 function vmFisico(d = D(), T = todayISO(), E = PMe()) {
   const ws = weekStart(T), wk = w => w.date >= ws && w.date <= dateAdd(ws, 6) && w.status !== 'andamento', W = d.workouts.filter(wk);
-  return { M: vmMetas(E, 'fisicas', VM_MF), mus: W.filter(w => w.type === 'musculacao').length, cardio: W.filter(w => w.type === 'cardio').length, fut: W.filter(w => w.type === 'futevolei').length, nat: W.filter(w => /nata/i.test(w.kind || w.name || '')).length, dom: W.filter(w => parseD(w.date).getDay() === 0).length };
+  let SO = []; try { SO = stSo(d, E).filter(wk); } catch (e) { }
+  return { M: vmMetas(E, 'fisicas', VM_MF), mus: W.filter(w => w.type === 'musculacao').length + SO.filter(a => stTipo(a) === 'musculacao').length, cardio: W.filter(w => w.type === 'cardio').length + SO.filter(a => stTipo(a) === 'cardio').length, fut: W.filter(w => w.type === 'futevolei').length, nat: W.filter(w => /nata/i.test(w.kind || w.name || '')).length + SO.filter(a => a.sport === 'Swim').length, dom: W.filter(w => parseD(w.date).getDay() === 0).length };
 }
 const vmBar = (l, v, m, u = '') => `<div class="li"><div class="n">${l}<small>${N(v, 0)}${u} de ${N(m, 0)}${u}</small>${pbar(m ? Math.min(100, v / m * 100) : 0, 't')}</div><div class="v">${v >= m ? '✓' : ''}</div></div>`;
 function vmMetasView(E) {
@@ -7487,11 +7498,13 @@ Object.assign(ACT, {
   vmDomingo: () => { const E = PMe(), k = 'domingo-' + weekStart(pmT()), cur = E.get('cfg', k); E.put('cfg', k, { id: k, feito: !cur || !cur.feito, em: new Date().toISOString() }); render(); },
 });
 if (!PM_TYPES.includes('metas')) PM_TYPES.push('metas');
+if (typeof PM_USER_T !== 'undefined' && !PM_USER_T.includes('strava')) PM_USER_T.push('strava');
 if (!PM_SUBS.desempenho.some(x => x[0] === 'metas')) PM_SUBS.desempenho.unshift(['metas', 'Metas']);
 /* --- T-011: GIFs revisados (mesmo exercício, arquivo novo; o anterior continua guardado) --- */
 const VM_GIF2 = {
   'taf27-a-1': { a: 'taf27-isometria-graviton-v2.gif', sha: '970c1a104081a8cc48178fcd4412a5f2f7e20977eebbaeca45a8bf6c69bd9517' },
   'taf27-d-1': { a: 'taf27-isometria-dois-angulos-v2.gif', sha: 'f1335c8f15d8dfc827e960aa0d9547dde5daa01e7cf60e175fdb105585f61855' },
+  'taf27-aquec-eliptico': { a: 'taf27-eliptico-v2.gif', sha: 'c3f5f026f864288b4f214da87dc41e26e7c5312c4c005e785971ccb4998ab064', src: 'Gabi Vida (animação própria)' },
 };
 /* --- Importação automática da pasta de pacotes do Cowork (Chrome no Mac; a pasta fica só neste aparelho) ---
    Regras: só JSON; revisão igual ou menor que a instalada = ignorado; backup antes de cada importação; nada é apagado. */
@@ -7506,6 +7519,7 @@ const VmAuto = (() => {
     try { st.h = await window.showDirectoryPicker({ id: 'cowork-pacotes', mode: 'read' }); await kv('dir', st.h); st.perm = 'granted'; await scan(true); } catch (e) { if (e.name !== 'AbortError') toast('Pasta não selecionada.'); }
   }
   function kind(o) {
+    if (o && o.formato === 'vida-strava' && Array.isArray(o.itens)) return 'strava';
     if (o && Array.isArray(o.dias) && /^prog-/.test(o.id || '')) return 'programa';
     if (o && o.id && o.rev && o.itens && typeof o.itens === 'object') return 'pacote';
     return '';
@@ -7523,10 +7537,11 @@ const VmAuto = (() => {
       for (const [n, h] of fs) {
         let o; try { const f = await h.getFile(); if (f.size > 8 * 1048576) throw new Error('arquivo grande demais'); o = JSON.parse(await f.text()); } catch (e) { R.err.push(n + ': ' + (e.message || e)); continue; }
         const k = kind(o); if (!k) continue;
-        const key = k + ':' + o.id, rv = +o.rev || 0; if (!best[key] || rv > best[key].rv) { if (best[key]) R.ign.push(best[key].n + ' (há revisão mais nova na pasta)'); best[key] = { n, o, k, rv }; } else R.ign.push(n + ' (há revisão mais nova na pasta)');
+        const key = k + ':' + (o.id || 'atividades'), rv = k === 'strava' ? Date.parse(o.geradoEm) || 0 : +o.rev || 0; if (!best[key] || rv > best[key].rv) { if (best[key]) R.ign.push(best[key].n + ' (há revisão mais nova na pasta)'); best[key] = { n, o, k, rv }; } else R.ign.push(n + ' (há revisão mais nova na pasta)');
       }
       for (const { n, o, k, rv } of Object.values(best)) {
         try {
+          if (k === 'strava') { const r = stImport(o, E); (r.mud ? R.imp : R.ign).push(r.mud ? `${n} (${r.novos} atividades novas, ${r.mud} mês(es) atualizados)` : `${n} (sem novidades)`); await stAnalise(st.h); continue; }
           if (k === 'programa') {
             const cur = D().programs.find(p => p.id === o.id);
             if (cur && rv <= (cur.rev || 1)) { R.ign.push(`${n} (rev ${rv}; instalada rev ${cur.rev || 1})`); continue; }
@@ -7557,6 +7572,107 @@ function vmAutoCard() {
 }
 Object.assign(ACT, { vmAutoPick: () => VmAuto.pick(), vmAutoScan: () => VmAuto.scan(true) });
 /* ===== VIDA-MELHORIAS-END ===== */
+/* ===== STRAVA-BEGIN — atividades do conector local (Mac) → nuvem privada (motor PMESP, 1 doc por mês) → Fitness ===== */
+const ST_NOME = { Run: 'Corrida', TrailRun: 'Corrida em trilha', VirtualRun: 'Corrida (esteira)', Walk: 'Caminhada', Hike: 'Trilha', Ride: 'Bicicleta', VirtualRide: 'Bicicleta (indoor)', Swim: 'Natação', WeightTraining: 'Musculação', Soccer: 'Futevôlei', Workout: 'Treino', Elliptical: 'Elíptico', Rowing: 'Remo', StairStepper: 'Escada', Yoga: 'Yoga' };
+const ST_CARDIO = /Run|Walk|Hike|Ride|Swim|Elliptical|Rowing|StairStepper/;
+const stTipo = a => a.sport === 'WeightTraining' ? 'musculacao' : /Soccer|Volley|Futsal/i.test(a.sport) ? 'futevolei' : ST_CARDIO.test(a.sport) ? 'cardio' : 'outro';
+const stNome = a => ST_NOME[a.sport] || a.sport || 'Atividade';
+const stHM = s => { const m = /^(\d{1,2}):(\d{2})/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
+const stDur = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
+const stPace = s => s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}/km` : '—';
+let ST_C = { k: '', v: null };
+function stAll(E = PMe()) {
+  const L = E.list('strava'), k = L.map(m => m.id + ':' + (m.em || '')).join('|');
+  if (ST_C.k === k && ST_C.v) return ST_C.v;
+  const v = L.flatMap(m => m.itens || []).sort((a, b) => a.start < b.start ? -1 : 1); ST_C = { k, v }; return v;
+}
+/* vínculo com o registro manual (o manual nunca é alterado): mesmo tipo e mesma data; com horário dos dois lados, ±10 min */
+function stLinks(d = D(), E = PMe()) {
+  const A = stAll(E), key = A.length + ':' + d.workouts.length + ':' + (d.workouts[d.workouts.length - 1] || {}).id;
+  if (stLinks.c && stLinks.c.k === key) return stLinks.c.v;
+  const byDate = {}; d.workouts.forEach(w => { if (w.status !== 'andamento') (byDate[w.date] ||= []).push(w); });
+  const used = new Set(), m = {};
+  const wMin = w => stHM(w.time) ?? (w.startedAt ? (() => { const t = new Date(w.startedAt); return t.getHours() * 60 + t.getMinutes(); })() : null);
+  const pass = strict => A.forEach(a => {
+    if (m[a.id]) return; const t = stTipo(a), am = stHM(a.time);
+    const c = (byDate[a.date] || []).filter(w => !used.has(w.id) && (w.type === t || (t === 'outro' && w.type === 'outro')));
+    let best = null, bd = 1e9;
+    c.forEach(w => { const wm = wMin(w), df = am != null && wm != null ? Math.abs(am - wm) : null; if (strict ? (df != null && df <= 10 && df < bd) : (df == null || c.length === 1) && !best) { best = w; bd = df ?? 0; } });
+    if (best && !strict && A.filter(x => x.date === a.date && stTipo(x) === t && !m[x.id]).length > 1) best = null;
+    if (best) { m[a.id] = best.id; used.add(best.id); }
+  });
+  pass(true); pass(false);
+  stLinks.c = { k: key, v: m }; return m;
+}
+const stSo = (d = D(), E = PMe()) => { const L = stLinks(d, E); return stAll(E).filter(a => !L[a.id]); };
+/* importação do arquivo do conector (chamada pela Pasta do Cowork): grava só os meses que mudaram */
+function stImport(o, E = PMe()) {
+  const meses = {}; (o.itens || []).forEach(a => { if (a && /^strava:\d+$/.test(a.id) && /^\d{4}-\d{2}-\d{2}$/.test(a.date)) (meses[a.date.slice(0, 7)] ||= []).push(a); });
+  let mud = 0, novos = 0;
+  Object.entries(meses).forEach(([ym, its]) => {
+    its.sort((a, b) => a.start < b.start ? -1 : 1); const cur = E.get('strava', ym), ant = cur ? cur.itens || [] : [];
+    const old = new Map(ant.map(x => [x.id, x])), merged = new Map(old); its.forEach(x => { if (!old.has(x.id)) novos++; merged.set(x.id, x); });
+    const arr = [...merged.values()].sort((a, b) => a.start < b.start ? -1 : 1);
+    if (JSON.stringify(arr) === JSON.stringify(ant)) return;
+    E.put('strava', ym, { id: ym, itens: arr, em: o.geradoEm || new Date().toISOString() }); mud++;
+  });
+  return { mud, novos, total: (o.itens || []).length, em: o.geradoEm };
+}
+/* análise para o Cowork: gravada na própria pasta (só se a leitura e escrita já estiverem liberadas) */
+async function stAnalise(h) {
+  try {
+    if (!h || await h.queryPermission({ mode: 'readwrite' }) !== 'granted') return false;
+    const d = D(), E = PMe(), A = stAll(E), L = stLinks(d, E), r = stResumo(A, d);
+    const out = { formato: 'vida-strava-analise', versao: 1, geradoEm: new Date().toISOString(), total: A.length, vinculadas: Object.keys(L).length,
+      vinculos: Object.entries(L).map(([s, w]) => ({ strava: s, treino: w })), semanas: r.sem, corridas: r.runs.map(a => ({ data: a.date, km: +(a.meters / 1000).toFixed(2), ritmo: a.secPerKm, est2400: a.secPerKm ? Math.round(a.secPerKm * 2.4) : null, fcMedia: a.avgHr })), metaCardioSemana: vmMetas(E, 'fisicas', VM_MF).cardio };
+    const fh = await h.getFileHandle('strava-analise.json', { create: true }), w = await fh.createWritable(); await w.write(JSON.stringify(out, null, 1)); await w.close(); return true;
+  } catch (e) { return false; }
+}
+function stResumo(A, d = D()) {
+  const T = todayISO(), ws0 = weekStart(T), L = stLinks(d);
+  const sem = Array.from({ length: 12 }, (_, i) => { const s = dateAdd(ws0, -7 * (11 - i)), e = dateAdd(s, 6), x = A.filter(a => a.date >= s && a.date <= e);
+    return { s, l: s.slice(8) + '/' + s.slice(5, 7), n: x.length, min: Math.round(x.reduce((t, a) => t + (a.movingSec || 0), 0) / 60), km: +(x.reduce((t, a) => t + (a.meters || 0), 0) / 1000).toFixed(1), cardio: x.filter(a => stTipo(a) === 'cardio').length, esforco: x.reduce((t, a) => t + (a.sufferScore || 0), 0) }; });
+  const runs = A.filter(a => /Run/.test(a.sport) && a.meters >= 800 && a.secPerKm), hr = A.filter(a => a.avgHr && stTipo(a) === 'cardio');
+  return { sem, runs, hr, L };
+}
+function stView() {
+  let E; try { E = PMe(); } catch (e) { return ''; }
+  const d = D(), A = stAll(E), r = stResumo(A, d), L = r.L, T = todayISO(), d30 = A.filter(a => a.date >= dateAdd(T, -29));
+  const em = E.list('strava').map(m => m.em || '').sort().pop(), auto = VmAuto.ok() && VmAuto.st.h;
+  const kp = (l, n, s = '') => `<div class="kpi"><div class="l">${l}</div><div class="n">${n}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  const hrs = d30.filter(a => a.avgHr), avgHr = hrs.length ? Math.round(hrs.reduce((t, a) => t + a.avgHr, 0) / hrs.length) : null;
+  const cal = d30.reduce((t, a) => t + (a.calories || 0), 0);
+  const best = r.runs.length ? r.runs.reduce((b, a) => a.secPerKm < b.secPerKm ? a : b) : null, last = r.runs[r.runs.length - 1];
+  const head = `<section class="card s12"><div class="ch"><span class="ttl">Strava</span><span class="grow"></span><button class="btn sm pri" data-act="stSync">${ic('cloud', 's')} Sincronizar agora</button></div>
+   <div class="lbl">${A.length ? `${A.length} atividades · ${Object.keys(L).length} vinculadas a registros do app · ${A.length - Object.keys(L).length} só no Strava` : 'Nenhuma atividade recebida ainda.'}${em ? ` · última sincronização ${fdate(em.slice(0, 10))} ${new Date(em).toTimeString().slice(0, 5)}` : ''}</div>
+   <div class="xs mt4" style="color:var(--mu)">O conector do Mac busca no Strava de hora em hora (só leitura; credenciais no Chaveiro). ${auto ? 'Este aparelho recebe pela Pasta do Cowork.' : 'Os dados chegam aqui pela nuvem.'} Atividades vinculadas não contam duas vezes; o registro manual nunca é alterado.</div></section>`;
+  if (!A.length) return `<div class="grid">${head}</div>`;
+  const kpis = `<section class="card s12"><div class="ch"><span class="ttl">Últimos 30 dias</span></div><div class="kpis mt8" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">
+   ${kp('Atividades', d30.length)}${kp('Tempo em movimento', stDur(d30.reduce((t, a) => t + (a.movingSec || 0), 0)))}${kp('Distância', N(d30.reduce((t, a) => t + (a.meters || 0), 0) / 1000, 1) + ' km')}${kp('FC média', avgHr ? avgHr + ' bpm' : '—')}${kp('Esforço relativo', N(d30.reduce((t, a) => t + (a.sufferScore || 0), 0), 0))}${cal ? kp('Calorias', N(cal, 0) + ' kcal') : ''}${kp('Cardio', d30.filter(a => stTipo(a) === 'cardio').length, 'sessões')}</div></section>`;
+  const charts = `<section class="card s6"><div class="ch"><span class="ttl">Minutos por semana</span></div>${barChart(r.sem.map(s => ({ l: s.l, v: s.min })), { color: 'var(--g-fitness, var(--bl))' })}</section>
+   <section class="card s6"><div class="ch"><span class="ttl">Esforço relativo por semana</span></div>${barChart(r.sem.map(s => ({ l: s.l, v: s.esforco })), { color: 'var(--g-fitness, var(--bl))' })}</section>
+   ${r.runs.length ? `<section class="card s6"><div class="ch"><span class="ttl">Corrida: estimativa para 2.400 m</span></div><div class="lbl">Pelo ritmo médio de cada corrida. Índice feminino do TAF: até 15:00.</div>${lineChart(r.runs.slice(-20).map(a => ({ l: a.date.slice(8) + '/' + a.date.slice(5, 7), v: +(a.secPerKm * 2.4 / 60).toFixed(2) })), { target: 15, targetLabel: '15 min', fmt: v => { const s = Math.round(v * 60); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); } })}
+    <div class="sm mt8">Melhor ritmo: <b>${stPace(best.secPerKm)}</b> em ${fdate(best.date)} (≈ ${stDur(best.secPerKm * 2.4)} nos 2.400 m) · última: ${stPace(last.secPerKm)}</div></section>` : ''}
+   ${r.hr.length > 1 ? `<section class="card s6"><div class="ch"><span class="ttl">FC média no cardio</span></div>${lineChart(r.hr.slice(-20).map(a => ({ l: a.date.slice(8) + '/' + a.date.slice(5, 7), v: Math.round(a.avgHr) })), { fmt: v => Math.round(v) + ' bpm' })}</section>` : ''}`;
+  const row = a => { const w = L[a.id] && d.workouts.find(x => x.id === L[a.id]), m = [a.meters ? N(a.meters / 1000, 2) + ' km' : '', a.movingSec ? stDur(a.movingSec) : '', a.secPerKm && a.meters ? stPace(a.secPerKm) : '', a.avgSpeed && a.meters ? N(a.avgSpeed * 3.6, 1) + ' km/h (máx. ' + N((a.maxSpeed || 0) * 3.6, 1) + ')' : '', a.avgHr ? 'FC ' + Math.round(a.avgHr) + '/' + (a.maxHr || '—') + ' bpm' : '', a.elevGain ? '↑ ' + N(a.elevGain, 0) + ' m' : '', a.calories ? N(a.calories, 0) + ' kcal' : a.kj ? N(a.kj, 0) + ' kJ' : '', a.sufferScore ? 'esforço ' + a.sufferScore : '', a.ambiente || '', a.device || ''].filter(Boolean).join(' · ');
+    return `<div class="li"><div class="n">${esc(stNome(a))} · ${esc(a.nome || '')}<small>${fdate(a.date)} ${esc(a.time || '')} · ${esc(m)}</small><small>${w ? '🔗 vinculada a ' + esc(wLabel(w)) : 'só no Strava'}</small></div></div>`; };
+  const list = `<section class="card s12"><div class="ch"><span class="ttl">Histórico do Strava</span></div><div class="list mt8">${A.slice(-40).reverse().map(row).join('')}</div>${A.length > 40 ? `<div class="xs mt8">Mostrando as 40 mais recentes de ${A.length}.</div>` : ''}</section>`;
+  return `<div class="grid">${head}${kpis}${charts}${list}</div>`;
+}
+Object.assign(ACT, {
+  stSync: async () => {
+    const h = VmAuto.ok() && VmAuto.st.h;
+    if (!h) { toast('A sincronização roda no Mac de hora em hora. Para sincronizar já, use o Chrome do Mac.'); return; }
+    try {
+      if (await h.requestPermission({ mode: 'readwrite' }) !== 'granted') { toast('Leitura e escrita da pasta não liberadas.'); return; }
+      const fh = await h.getFileHandle('strava-pedido.json', { create: true }), w = await fh.createWritable(); await w.write(JSON.stringify({ pedidoSync: new Date().toISOString() })); await w.close();
+      toast('Pedido enviado ao conector. As atividades chegam em instantes.');
+      [20, 45, 90].forEach(s => setTimeout(() => VmAuto.scan(true), s * 1000));
+    } catch (e) { toast('Não foi possível pedir a sincronização: ' + (e.message || e)); }
+  },
+});
+/* ===== STRAVA-END ===== */
+
 
 (function boot() {
   setTheme(UI.theme || 'light');
