@@ -7154,7 +7154,7 @@ function ftValidar(m) {
     for (const e of warmup) {
       if (!e || !/^[a-z0-9][a-z0-9-]{1,39}$/.test(e.id) || typeof e.nome !== 'string' ||
           !e.nome.trim() || (e.credito != null && (typeof e.credito !== 'string' || e.credito.length > 160)) || mediaIds.has(e.id) || (e.gif
-            ? (ids.has(e.id) || DEMO_MAP[e.id] && DEMO_MAP[e.id].a !== e.gif ||
+            ? (ids.has(e.id) || DEMO_MAP[e.id] && !DEMO_MAP[e.id].fromProgram && DEMO_MAP[e.id].a !== e.gif ||
                 !/^[a-z0-9][a-z0-9_.-]*\.gif$/i.test(e.gif) || !/^[0-9a-f]{64}$/.test(e.gifSha))
             : !ids.has(e.id))) er.push('Vínculo de aquecimento inválido.');
       if (e) mediaIds.add(e.id);
@@ -7191,7 +7191,7 @@ async function ftImport(m, o = {}) {
   if (!o.auto && !await confirmBox({ title: 'Importar ' + np.name + '?', text: txt, ok: cur ? 'Atualizar programa' : 'Importar programa', danger: false })) return { ok: false, cancelado: true };
   if (D() !== d || d.programs.find(p => p.id === np.id) !== cur) return { ok: false, conflito: true };
   Backup.snap('Antes de importar o programa ' + np.name);
-  if (cur) { const keep = { closed: cur.closed }; Object.assign(cur, np); if (keep.closed) cur.closed = keep.closed; } else d.programs.push(np);
+  if (cur) { const keep = { closed: cur.closed, startLocal: cur.startLocal }; Object.assign(cur, np); if (keep.closed) cur.closed = keep.closed; if (keep.startLocal) { cur.startLocal = keep.startLocal; cur.start = keep.startLocal; } } else d.programs.push(np);
   for (const historical of m.rotinasTemporarias || []) {
     d.settings.programSchedules ||= {};
     const key = historical.prog + '~' + historical.start;
