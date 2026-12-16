@@ -63,7 +63,7 @@ function aplicar(d, ev) {
     fechar(w, ev.ts); markOp(w, ev.id); w.updatedAt = now; return { ok: true, msg: 'treino finalizado', mudou: true };
   }
   if (ev.tipo === 'corrida') {
-    if (d.workouts.some(w => w.id === x.rid)) return { ok: true, msg: 'corrida já registrada', mudou: false };
+    const jr = d.workouts.find(w => w.id === x.rid); if (jr) { markOp(jr, ev.id); return { ok: true, msg: 'corrida já registrada', mudou: true }; }
     const min = Math.round(+x.seg / 60); if (!(min >= 1 && min <= 300)) return { ok: false, msg: 'duração inválida' };
     const date = ISO_RX.test(x.date || '') ? x.date : dOf(ev.ts), r = x.did && dayById(d, x.did);
     const note = [x.plano, x.ciclos != null ? 'ciclos completos: ' + x.ciclos + (x.total ? ' de ' + x.total : '') : '', x.parcial ? 'encerrada antes do fim' : ''].filter(Boolean).join(' · ');
@@ -112,7 +112,7 @@ function retrato(d, T, meta) {
   const mus28 = d.workouts.filter(w => w.status !== 'andamento' && w.date > dateAdd(T, -28) && w.date <= T).length;
   const semana = d.workouts.filter(w => w.status !== 'andamento' && w.date >= seg && w.date <= dateAdd(seg, 6)).length;
   return { v: PONTE_V, at: Date.now(), hoje: T, rev: meta.rev, sem: { n: semN, tot, ini }, dias, fichas, sess, semanas, runs, taf,
-    freq: { semana, meta: +(d.settings.weekGoal || 0), d28: mus28 }, ok: meta.ok || [], pend: meta.pend || 0, err: meta.err || '', conf: meta.conf || 0 };
+    freq: { semana, meta: +(d.settings.weekGoal || 0), d28: mus28 }, ok: [...new Set([...(meta.ok || []), ...d.workouts.filter(w => (w.wops || []).length && (w.updatedAt || w.recordedAt || 0) > Date.now() - 21 * 864e5).flatMap(w => w.wops)])].slice(-400), bad: meta.bad || [], pend: meta.pend || 0, err: meta.err || '', conf: meta.conf || 0 };
 }
 
 /* ---------- ciclo (independente da plataforma: http e planilha injetados) ---------- */
@@ -139,7 +139,8 @@ function ciclo(io, o = {}) {
       if (!io.commit({ vg: str, vgRev: novoRev, vgUpdated: Date.now(), vgDevice: 'widget', widgetSync: ws }, ['vg', 'vgRev', 'vgUpdated', 'vgDevice', 'widgetSync'], doc.updateTime)) continue; // alguém gravou no meio: refaz com a versão nova
     } else if (evs.length || o.conf) io.commit({ widgetSync: ws }, ['widgetSync'], null);
     res.forEach(({ ev, r }) => io.marcar(ev.row, (r.ok ? 'ok' : r.espera ? 'espera' : 'erro') + ' · ' + r.msg + ' · rev ' + novoRev));
-    const snap = retrato(d, T, { rev: novoRev, ok: ok.slice(-200), pend, err, conf: ws.conf });
+    const bad = [...JSON.parse(io.props.get('bad') || '[]'), ...res.filter(x => !x.r.ok && !x.r.espera).map(x => x.ev.id)].slice(-100); io.props.set('bad', JSON.stringify(bad));
+    const snap = retrato(d, T, { rev: novoRev, ok: ok.slice(-200), bad, pend, err, conf: ws.conf });
     io.escreverVida(JSON.stringify(snap)); io.props.set('rev', String(novoRev)); io.props.set('dia', T);
     return { aplicados: ok.length, pend, err, rev: novoRev, mudou };
   }
