@@ -1437,7 +1437,7 @@ function makeSync({ getLocal, adopt, backend, device, backup }) {
   const st = { rev: 0, updated: 0, blocked: '', lastErr: '' };
   const strip = d => { const o = { ...d }; if (!(d.settings && d.settings.syncSensitive)) delete o.cycle; return o; };
   async function pull() {
-    const cur = await backend.get(); if (cur.wsync !== undefined) S.wsync = cur.wsync;
+    const cur = await backend.get(); if (cur.wsync !== undefined) S.wsync = cur.wsync; if (cur.pierre !== undefined) { S.pierre = cur.pierre; S.psync = cur.psync; }
     if (cur.schema > SCHEMA) { st.blocked = 'schema'; return { ok: false, why: 'schema' }; }
     if (!cur.vg) return { ok: true, changed: false, empty: true };
     if (cur.rev === st.rev && cur.updated === st.updated && st.rev) return { ok: true, changed: false };
@@ -4803,6 +4803,7 @@ document.addEventListener('change', e => {
 let _qt;
 document.addEventListener('input', e => {
   const id = e.target.id;
+  if (id === 'pfQ') ACT.pfQ(e.target);
   if (id === 'finQ' || id === 'docQ') {
     const v = e.target.value; clearTimeout(_qt);
     _qt = setTimeout(() => { if (id === 'finQ') S.finQ = v; else S.docQ = v; render(); const n = $('#' + id); if (n) { n.focus(); n.setSelectionRange(v.length, v.length); } }, 220);
@@ -4843,7 +4844,7 @@ const Cloud = {
   makeEngine() {
     if (!UI.device) { UI.device = 'd' + uid(); saveUI(); }
     const ref = () => this.m.fs.doc(this.db, 'users', this.uid);
-    const view = data => data ? { vg: typeof data.vg === 'string' ? data.vg : null, rev: data.vgRev || 0, schema: data.vgSchema || 0, updated: data.vgUpdated || 0, wsync: data.widgetSync || null } : { vg: null, rev: 0, schema: 0, updated: 0 };
+    const view = data => data ? { vg: typeof data.vg === 'string' ? data.vg : null, rev: data.vgRev || 0, schema: data.vgSchema || 0, updated: data.vgUpdated || 0, wsync: data.widgetSync || null, pierre: typeof data.pierre === 'string' ? data.pierre : null, psync: data.pierreSync || null, preq: +data.pierreReq || 0 } : { vg: null, rev: 0, schema: 0, updated: 0 };
     this.engine = makeSync({
       device: UI.device,
       getLocal: () => Store.real, // SEMPRE o contexto real, nunca a demonstração
@@ -5429,16 +5430,80 @@ function cInsights(cls = 's7') {
 }
 
 /* ---------- FINANÇAS em seções (o conteúdo de vFin é preservado e redistribuído) ---------- */
-const FIN_SEC = [['resumo', '📊', 'Resumo'], ['lanc', '🧾', 'Lançamentos'], ['fluxo', '🔄', 'Fluxo de caixa'], ['plan', '📝', 'Planejamento'], ['ins', '💡', 'Insights e alertas']];
+const FIN_SEC = [['resumo', '📊', 'Resumo'], ['lanc', '🧾', 'Lançamentos'], ['fluxo', '🔄', 'Fluxo de caixa'], ['plan', '📝', 'Planejamento'], ['ins', '💡', 'Insights e alertas'], ['pierre', '🏦', 'Pierre Finance']];
 function vFinSec() {
   const sec = S.finSec || 'resumo', t = document.createElement('div'); t.innerHTML = vFin();
   const grid = t.firstElementChild, G = { resumo: [], lanc: [], fluxo: [], ins: [] };
   [...grid.children].forEach(el => { const T = ((el.querySelector('.ttl') || {}).textContent || '').replace(/^[^A-Za-zÀ-ÿ]+/, '').trim(); const g = /^Lançamentos de/.test(T) ? 'lanc' : /Últimos 6 meses/.test(T) ? 'fluxo' : /Gastos por categoria/.test(T) ? 'ins' : 'resumo'; G[g].push(el.outerHTML); });
   const body = sec === 'resumo' ? G.resumo.join('') + cDisponivel('s4') + cGastos('s8', true) + `<div class="s12 rowf wrap"><button class="btn sm" data-act="g3fin" data-v="lanc">${ic('receipt', 's')} Ver lançamentos do mês</button></div>`
     : sec === 'lanc' ? G.lanc.join('') : sec === 'fluxo' ? cGastos('s12') + cFluxo('s12') + G.fluxo.join('')
-      : sec === 'plan' ? cRitmo('s6') + cDistribuicao('s6') + cPlanejado('s12') : cAlertas('s5') + cInsights('s7') + G.ins.join('');
+      : sec === 'plan' ? cRitmo('s6') + cDistribuicao('s6') + cPlanejado('s12') : sec === 'pierre' ? vPierre() : cAlertas('s5') + cInsights('s7') + G.ins.join('');
   return `<div class="stack gap16"><div class="tabs fsec" role="tablist" style="overflow-x:auto;max-width:100%">${FIN_SEC.map(([k, e, l]) => `<button role="tab" aria-selected="${sec === k}" class="${sec === k ? 'on' : ''}" data-act="g3fin" data-v="${k}">${emo(e, 's')} ${l}</button>`).join('')}</div><div class="grid">${body}</div></div>`;
 }
+/* ---------- PIERRE FINANCE (somente leitura; sincronizado pelo Apps Script da dona: 23h + botão) ---------- */
+const PF = {
+  dado() { if (isDemo() || !S.pierre) return null; if (PF._s !== S.pierre) { try { PF._d = JSON.parse(S.pierre); } catch (e) { PF._d = null; } PF._s = S.pierre; } return PF._d; },
+  pk: (o, ks) => { for (const k of ks) { const v = k.split('.').reduce((a, p) => a == null ? a : a[p], o); if (v !== undefined && v !== null && v !== '') return v; } return undefined; },
+  num: v => { const n = +v; return isFinite(n) ? n : 0; },
+  TIPO: { BANK: 'Conta', CHECKING: 'Conta corrente', SAVINGS: 'Poupança', CREDIT: 'Cartão de crédito', CREDIT_CARD: 'Cartão de crédito', INVESTMENT: 'Investimento', LOAN: 'Dívida / financiamento' },
+};
+function vPierre() {
+  const st = S.psync || null, d = PF.dado(), pk = PF.pk, ym = S.ym, MES = MONTHS[+ym.slice(5) - 1].toLowerCase();
+  const pend = S.pReq && (!st || +st.reqAt < S.pReq), dt = x => new Date(x).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const okc = !st ? 'mu' : st.ok === 'ok' ? '' : st.ok === 'parcial' ? 'warn' : 'neg', okt = !st ? 'Ainda não sincronizado' : st.ok === 'ok' ? 'Conectado' : st.ok === 'parcial' ? 'Conectado (parcial)' : 'Erro na última sincronização';
+  let hist = []; try { hist = JSON.parse(st && st.h || '[]'); } catch (e) { }
+  const btn = isDemo() ? '' : `<button class="btn sm pri" data-act="pfSync" ${pend || !Cloud.uid ? 'disabled' : ''}>${ic('cloud', 's')} ${pend ? 'Sincronizando… (até 1 min)' : 'Sincronizar com Pierre Finance'}</button>`;
+  const status = `<section class="card s12"><div class="ch"><span class="ttl">${emo('🏦')} Pierre Finance</span><span class="grow"></span>${btn}</div>
+   <div class="lbl mt8">Somente leitura: Pierre Finance → VIDA. Atualiza sozinho todo dia às 23h (Brasília) e quando você toca no botão. Seus lançamentos manuais não são alterados.</div>
+   <div class="kpis mt12"><div class="kpi"><div class="l">Status da conexão</div><div class="n ${okc}" style="font-size:1.05rem">${okt}</div><div class="s">${st ? esc(st.origem || '') : 'aguardando a 1ª sincronização'}</div></div>
+   <div class="kpi"><div class="l">Última sincronização</div><div class="n" style="font-size:1.05rem">${st && st.at ? dt(st.at) : '—'}</div><div class="s">${st ? N(st.seg || 0, 1) + ' s' : ''}</div></div>
+   <div class="kpi"><div class="l">Novos lançamentos</div><div class="n">${st ? +st.novos || 0 : 0}</div><div class="s">${st ? (+st.atual || 0) + ' atualizado(s) · ' + (+st.total || 0) + ' no total' : ''}</div></div></div>
+   ${st && st.erro ? `<div class="mt12 neg sm"><b>Erro:</b> ${esc(st.erro)}</div>` : ''}
+   ${st && st.avisos ? `<div class="mt8 xs mu">${st.avisos.split('\n').map(esc).join('<br>')}</div>` : ''}
+   ${hist.length ? `<details class="mt12"><summary class="sm fw6" style="cursor:pointer">Histórico de sincronizações (${hist.length})</summary><div class="tbl-w mt8"><table class="tbl"><thead><tr><th>Quando</th><th>Origem</th><th>Resultado</th><th class="r">Novos</th><th class="r">Atualizados</th><th class="r">Total</th></tr></thead><tbody>${hist.map(x => `<tr><td>${dt(x.at)}</td><td>${esc(x.o)}</td><td class="${x.ok === 'erro' ? 'neg' : x.ok === 'parcial' ? 'warn' : ''}">${esc(x.ok)}${x.e ? ' · ' + esc(x.e) : ''}</td><td class="r">${+x.n || 0}</td><td class="r">${+x.u || 0}</td><td class="r">${+x.t || 0}</td></tr>`).join('')}</tbody></table></div></details>` : ''}</section>`;
+  if (!d) return status + `<section class="card s12">${emptyBox('wallet', isDemo() ? 'Indisponível na demonstração' : 'Sem dados do Pierre ainda', isDemo() ? 'Os dados do Pierre aparecem só no modo real.' : 'Assim que a primeira sincronização terminar, contas, cartões, faturas, parcelas e transações aparecem aqui.')}</section>`;
+  const contas = d.contas || [], nome = c => c.customName || c.name || 'Conta', tipo = c => String(c.subtype || c.type || '').toUpperCase(), saldoC = c => PF.num(c.balance);
+  const accN = i => contas[i] ? nome(contas[i]) + (contas[i].connectorName && contas[i].connectorName !== nome(contas[i]) ? ' · ' + contas[i].connectorName : '') : '';
+  const byId = Object.fromEntries(contas.map(c => [String(c.id), c])), grupo = c => /CREDIT/.test(tipo(c)) ? 'cartao' : /LOAN/.test(tipo(c)) ? 'divida' : /INVEST/.test(tipo(c)) ? 'inv' : 'conta';
+  const soma = g => contas.filter(c => grupo(c) === g).reduce((a, c) => a + saldoC(c), 0), m = (d.mensal || {})[ym] || [0, 0, 0, 0], cnt = g => contas.filter(c => grupo(c) === g).length;
+  const fa = (d.faturaAtual && d.faturaAtual.accounts) || [], fv = (d.faturas || []).slice().sort((a, b) => String(b.dueDate).localeCompare(String(a.dueDate))), pc = (d.parcelas && d.parcelas.compras) || [], rc = d.recorrentes || [];
+  const lim = fa.reduce((a, f) => a + PF.num(f.credit_limit), 0), disp = fa.reduce((a, f) => a + PF.num(f.available_credit_limit), 0);
+  const patr = soma('conta') + soma('inv') - soma('cartao') - soma('divida');
+  const kpis = `<section class="card s12"><div class="kpis"><div class="kpi"><div class="l">${emo('🏦')} Saldo em contas</div><div class="n">${R(soma('conta'))}</div><div class="s">${cnt('conta')} conta(s)</div></div>
+   <div class="kpi"><div class="l">${emo('💳')} Faturas em aberto</div><div class="n neg">${R(soma('cartao'))}</div><div class="s">${cnt('cartao')} cartão(ões) · ${R(disp)} disponível de ${R(lim)}</div></div>
+   <div class="kpi"><div class="l">${emo('📈')} Investimentos</div><div class="n">${R(soma('inv'))}</div><div class="s">${cnt('inv') ? cnt('inv') + ' posição(ões)' : 'nenhum conectado no Pierre'}</div></div>
+   <div class="kpi"><div class="l">${emo('🏠')} Dívidas e financiamentos</div><div class="n neg">${R(soma('divida'))}</div><div class="s">${cnt('divida') ? cnt('divida') + ' contrato(s)' : 'nenhum conectado no Pierre'}</div></div>
+   <div class="kpi"><div class="l">${emo('🧮')} Patrimônio líquido (Pierre)</div><div class="n ${patr < 0 ? 'neg' : ''}">${R(patr)}</div><div class="s">contas + investimentos − cartões − dívidas</div></div>
+   <div class="kpi"><div class="l">${emo('💵')} Receitas em ${MES}</div><div class="n" style="color:var(--gr)">${R(m[0])}</div><div class="s">${m[2]} transação(ões)${m[3] ? ' · ' + m[3] + ' neutra(s)' : ''}</div></div>
+   <div class="kpi"><div class="l">${emo('💸')} Despesas em ${MES}</div><div class="n neg">${R(m[1])}</div><div class="s">resultado ${R(m[0] - m[1])}</div></div></div></section>`;
+  const tContas = `<section class="card s6"><div class="ch"><span class="ttl">${emo('🏛️')} Contas e cartões</span></div>${contas.length ? `<div class="list mt8">${contas.map(c => { const f = fa.find(x => x.id === c.id); return `<div class="li"><div class="n">${esc(nome(c))}<small>${esc(PF.TIPO[tipo(c)] || ({ CHECKING_ACCOUNT: 'Conta corrente', SAVINGS_ACCOUNT: 'Poupança', CREDIT_CARD: 'Cartão de crédito' })[tipo(c)] || tipo(c))}${c.connectorName ? ' · ' + esc(c.connectorName) : ''}${f ? ' · limite ' + R(f.credit_limit) + ' · disponível ' + R(f.available_credit_limit) : ''}${c.itemLastUpdatedAt ? ' · banco atualizado ' + dt(c.itemLastUpdatedAt) : ''}</small></div><div class="v ${grupo(c) === 'cartao' || grupo(c) === 'divida' ? 'neg' : ''}">${R(saldoC(c))}</div></div>`; }).join('')}</div>` : emptyBox('wallet', 'Nenhuma conta', 'O Pierre não retornou contas.')}</section>`;
+  const vidaTem = (v, data) => { const dd = D(), alvo = +v; return dd.buys.some(b => Math.abs(+b.val - alvo) < 0.01) || dd.tx.some(t => Math.abs(+t.val - alvo) < 0.01 && Math.abs((new Date(t.date) - new Date(data)) / 864e5) <= 45); };
+  const tFat = `<section class="card s6"><div class="ch"><span class="ttl">${emo('🧾')} Faturas dos cartões</span></div>
+   ${fa.length ? `<div class="mk mt8">Fatura atual (estimada pelo Pierre)</div><div class="list mt8">${fa.map(f => `<div class="li"><div class="n">${esc(f.name || 'Cartão')}<small>${f.closing_date ? 'fecha ' + fdate(String(f.closing_date).slice(0, 10)) : ''}${f.due_date ? ' · vence ' + fdate(String(f.due_date).slice(0, 10)) : ''}${f.minimum_payment ? ' · mínimo ' + R(f.minimum_payment) : ''} · ${f.payment_status === 'open' ? 'aberta' : esc(f.payment_status || '')}</small></div><div class="v">${R(f.current_bill_amount)}</div></div>`).join('')}</div>` : ''}
+   ${fv.length ? `<div class="mk mt12">Faturas fechadas <small>${fv.length}</small></div><div class="list mt8" style="max-height:300px;overflow:auto">${fv.map(f => { const ok = vidaTem(f.totalAmount, f.dueDate); return `<div class="li"><div class="n">${esc(byId[f.accountId] ? nome(byId[f.accountId]) : 'Cartão')}<small>fechou ${fdate(String(f.billClosingDate || '').slice(0, 10))} · venceu ${fdate(String(f.dueDate || '').slice(0, 10))}${ok ? ' · ✓ registrada no VIDA' : ''}</small></div><div class="v">${R(f.totalAmount)}</div></div>`; }).join('')}</div>` : ''}
+   ${!fa.length && !fv.length ? emptyBox('card', 'Sem faturas', 'Nenhuma fatura retornada pelo Pierre.') : ''}</section>`;
+  const tPar = `<section class="card s6"><div class="ch"><span class="ttl">${emo('🧩')} Compras parceladas</span><span class="grow"></span><span class="xs mu">${pc.length}${d.parcelas && d.parcelas.resumo ? ' · falta ' + R(d.parcelas.resumo.totalAmountRemaining) : ''}</span></div>${pc.length ? `<div class="list mt8" style="max-height:360px;overflow:auto">${pc.map(x => `<div class="li"><div class="n">${esc(x.description || 'Compra')}<small>${x.purchaseDate ? fdate(x.purchaseDate) + ' · ' : ''}${+x.installmentsPaid || 0}/${+x.totalInstallments || '?'} pagas${+x.installmentsRemaining ? ' · ' + x.installmentsRemaining + ' a pagar (' + R(x.amountRemaining) + ')' : ' · quitada'}${x.accountName ? ' · ' + esc(x.accountName) : ''}</small></div><div class="v">${R(x.installmentValue)}<small class="mu"> /parc.</small></div></div>`).join('')}</div>` : emptyBox('card', 'Nenhuma compra parcelada', 'O Pierre não retornou parcelamentos.')}</section>`;
+  const tRec = `<section class="card s6"><div class="ch"><span class="ttl">${emo('🔁')} Assinaturas e despesas recorrentes</span><span class="grow"></span><span class="xs mu">${rc.length ? R(rc.reduce((a, x) => a + x.v, 0)) + '/mês' : ''}</span></div><div class="lbl">Detectadas nas transações: mesma descrição e valor parecido em 3 meses ou mais.</div>${rc.length ? `<div class="list mt8" style="max-height:300px;overflow:auto">${rc.map(x => `<div class="li"><div class="n">${esc(x.ds)}<small>${esc(x.cat || 'sem categoria')} · ${x.meses} meses · última ${fdate(x.ult)}</small></div><div class="v">${R(x.v)}</div></div>`).join('')}</div>` : emptyBox('calendar', 'Nenhuma recorrência detectada', 'Ainda não há 3 meses de histórico parecido.')}</section>`;
+  const cm = Object.entries((d.catMes || {})[ym] || {}).sort((a, b) => b[1] - a[1]), ct = cm.reduce((a, x) => a + x[1], 0);
+  const tCat = `<section class="card s6"><div class="ch"><span class="ttl">${emo('🏷️')} Gastos por categoria em ${MES} (Pierre)</span></div>${cm.length ? `<div class="mt8">${cm.slice(0, 10).map(([k, v]) => `<div class="cat-row" style="flex-wrap:wrap">${esc(k)}<span class="v">${R(v)}</span><div style="flex-basis:100%">${pbar(ct ? v / ct * 100 : 0)}</div></div>`).join('')}</div>` : emptyBox('chart', 'Sem despesas no mês', 'Nada registrado no Pierre para este mês.')}</section>`;
+  const meses = Object.keys(d.mensal || {}).sort().reverse().slice(0, 14);
+  const tConc = `<section class="card s12"><div class="ch"><span class="ttl">${emo('⚖️')} Conciliação mensal: VIDA × Pierre</span></div><div class="lbl">VIDA = realizado (data do pagamento, seus lançamentos). Pierre = movimentação bancária das contas conectadas, sem transferências entre contas próprias, pagamentos de fatura e aplicações. Diferenças são esperadas quando um pagamento sai de banco/carteira não conectado ao Pierre ou quando o VIDA registra por competência.</div>${meses.length ? `<div class="tbl-w mt8"><table class="tbl"><thead><tr><th>Mês</th><th class="r">Entrou (VIDA)</th><th class="r">Receitas (Pierre)</th><th class="r">Saiu (VIDA)</th><th class="r">Despesas (Pierre)</th><th class="r">Transações</th></tr></thead><tbody>${meses.map(k => { const x = d.mensal[k], v = caixa(k); return `<tr><td>${ymLabel(k)}</td><td class="r">${R(v.inc)}</td><td class="r">${R(x[0])}</td><td class="r">${R(v.out)}</td><td class="r neg">${R(x[1])}</td><td class="r">${x[2]}${x[3] ? ` <small class="mu">+${x[3]} neutras</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : ''}</section>`;
+  const q = (S.pfQ || '').toLowerCase(), txs = (d.tx || []).filter(t => t[0].slice(0, 7) === ym && (!q || (t[3] + ' ' + (t[4] || '')).toLowerCase().includes(q)));
+  const tTx = `<section class="card s12"><div class="rowf wrap between mb8"><span class="ttl">${emo('🧾')} Transações do Pierre em ${MES}</span><label class="search"><span>${ic('search', 's')}</span><input id="pfQ" placeholder="Buscar" value="${esc(S.pfQ || '')}"></label></div>
+   ${d.txDe && ym < d.txDe.slice(0, 7) ? `<div class="lbl">Este mês é anterior às transações guardadas no app (desde ${fdate(d.txDe)}). O detalhe integral está na planilha privada da sincronização.</div>` : ''}
+   ${txs.length ? `<div class="tbl-w mt8"><table class="tbl"><thead><tr><th>Dia</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="r">Valor</th></tr></thead><tbody>${txs.map(t => `<tr><td>${fdate(t[0])}</td><td><b class="fw6">${esc(t[3])}</b>${t[7] ? ` <small class="mu">${esc(t[7])}</small>` : ''}${t[6] && /PEND/i.test(t[6]) ? ' <small class="warn">pendente</small>' : ''}${t[8] ? ' <small class="mu">· não conta como receita/despesa</small>' : ''}</td><td>${esc(t[4] || '—')}</td><td class="mu">${esc(accN(t[5]))}</td><td class="r ${t[1] ? '' : 'neg'}" style="${t[1] ? 'color:var(--gr)' : ''}">${t[1] ? '+' : '−'} ${R(t[2])}</td></tr>`).join('')}</tbody></table></div>` : `<div class="mt8">${emptyBox('receipt', 'Nenhuma transação', 'Nada do Pierre neste mês' + (q ? ' com essa busca.' : '.'))}</div>`}</section>`;
+  return status + kpis + tContas + tFat + tPar + tRec + tCat + tConc.replace('card s12', 'card s12') + tTx;
+}
+Object.assign(ACT, {
+  pfSync: async () => {
+    if (isDemo() || !Cloud.uid || !Cloud.m) return toast('Entre na sua conta para sincronizar.', 'err');
+    const t = Date.now(); S.pReq = t; render();
+    try { await Cloud.m.fs.updateDoc(Cloud.m.fs.doc(Cloud.db, 'users', Cloud.uid), { pierreReq: t }); toast('Pedido enviado. A sincronização começa em até 1 minuto.'); }
+    catch (e) { S.pReq = 0; render(); return toast('Não foi possível pedir a sincronização: ' + (e.message || e), 'err'); }
+    let n = 0; const iv = setInterval(async () => { n++; Cloud.lastPull = 0; await Cloud.refresh(); if (!S.pReq || (S.psync && +S.psync.reqAt >= t) || n > 30) { clearInterval(iv); if (S.psync && +S.psync.reqAt >= t) { S.pReq = 0; toast(S.psync.ok === 'erro' ? 'Sincronização com erro: ' + S.psync.erro : 'Pierre sincronizado: ' + (+S.psync.novos || 0) + ' novo(s).', S.psync.ok === 'erro' ? 'err' : ''); } render(); } }, 10000);
+  },
+  pfQ: el => { S.pfQ = el.value; clearTimeout(PF._qt); PF._qt = setTimeout(() => { render(); const i = $('#pfQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); },
+});
 /** Visão geral: pulso financeiro compacto (cada cartão leva ao detalhe em Finanças) */
 function cPulso() {
   const al = alertasFin().filter(n => !(UI.alertRead || {})[n.key] && (UI.alertPrefs || {})[n.tipo] !== false);

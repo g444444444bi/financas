@@ -55,7 +55,8 @@ const Nucleo = (() => {
   }
   /** movimentações que não são receita nem despesa: entre contas próprias, pagamento de fatura (a compra já contou no cartão), aplicação/resgate */
   const NEUTRAS = /mesma titularidade|pagamento de cart[aã]o|^investimentos$|aplica[cç][aã]o|resgate/i;
-  const neutra = x => NEUTRAS.test(x.cat || '') ? 1 : 0;
+  const NEUTRAS_DS = /pagamento de fatura|fatura paga|pagamento com saldo|aplicacao|aplicação|resgate|cofrinho/i;
+  const neutra = x => NEUTRAS.test(x.cat || '') || NEUTRAS_DS.test(x.ds || '') ? 1 : 0;
   /** assinaturas/recorrentes: mesma descrição, valor parecido, em 3+ meses distintos (detectado, não inventado) */
   function recorrentes(todas) {
     const g = new Map();
