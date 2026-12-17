@@ -53,12 +53,24 @@ const Nucleo = (() => {
     res.todas = [...por.values()].sort((a, b) => b.d.localeCompare(a.d) || a.id.localeCompare(b.id)); res.suspeitas = dup;
     return res;
   }
+  /** movimentações que não são receita nem despesa: entre contas próprias, pagamento de fatura (a compra já contou no cartão), aplicação/resgate */
+  const NEUTRAS = /mesma titularidade|pagamento de cart[aã]o|^investimentos$|aplica[cç][aã]o|resgate/i;
+  const neutra = x => NEUTRAS.test(x.cat || '') ? 1 : 0;
+  /** assinaturas/recorrentes: mesma descrição, valor parecido, em 3+ meses distintos (detectado, não inventado) */
+  function recorrentes(todas) {
+    const g = new Map();
+    for (const x of todas) { if (x.tp !== 'out' || neutra(x)) continue; const k = x.ds.toLowerCase().replace(/\d{2}\/\d{2}|\d+/g, '').replace(/\s+/g, ' ').trim(); if (!k) continue; const a = g.get(k) || []; a.push(x); g.set(k, a); }
+    const out = [];
+    for (const [k, a] of g) { const meses = new Set(a.map(x => x.d.slice(0, 7))); if (meses.size < 3) continue; const vs = a.map(x => x.v).sort((p, q) => p - q), med = vs[Math.floor(vs.length / 2)]; if (vs.filter(v => Math.abs(v - med) <= med * 0.15).length < 3) continue; const ult = a.reduce((m, x) => x.d > m.d ? x : m); out.push({ ds: ult.ds, cat: ult.cat, v: med, meses: meses.size, ult: ult.d, acc: ult.acc }); }
+    return out.sort((p, q) => q.v - p.v);
+  }
   /** resumos mensais (histórico completo) e por categoria (últimos 13 meses) */
   function resumos(todas, hojeYM) {
     const mensal = {}, catMes = {}, lim = ymAdd(hojeYM, -12);
     for (const x of todas) {
       if (x.st && /PENDING|PENDENTE/i.test(x.st)) continue;
-      const ym = x.d.slice(0, 7), m = mensal[ym] = mensal[ym] || [0, 0, 0];
+      const ym = x.d.slice(0, 7), m = mensal[ym] = mensal[ym] || [0, 0, 0, 0];
+      if (neutra(x)) { m[3]++; continue; }
       m[x.tp === 'in' ? 0 : 1] = Math.round((m[x.tp === 'in' ? 0 : 1] + x.v) * 100) / 100; m[2]++;
       if (x.tp === 'out' && ym >= lim) { const c = catMes[ym] = catMes[ym] || {}; const k = x.cat || 'Sem categoria'; c[k] = Math.round(((c[k] || 0) + x.v) * 100) / 100; }
     }
@@ -66,10 +78,11 @@ const Nucleo = (() => {
   }
   function ymAdd(ym, n) { const [y, m] = ym.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }
   /** monta o campo `pierre` do Firestore dentro do limite; o histórico integral fica na planilha */
-  function pacote(base, todas, lim) {
-    const T = todas.map(x => [x.id, x.d, x.tp === 'in' ? 1 : 0, x.v, x.ds, x.cat, x.acc, x.st, x.par]);
+  function pacote(base, todas, lim, accIds) {
+    const ix = new Map((accIds || []).map((id, i) => [String(id), i]));
+    const T = todas.map(x => { const r = [x.d, x.tp === 'in' ? 1 : 0, x.v, x.ds, x.cat, ix.has(x.acc) ? ix.get(x.acc) : -1, /POSTED/i.test(x.st) ? '' : x.st, x.par, neutra(x)]; while (r.length > 6 && (r[r.length - 1] === '' || r[r.length - 1] === 0)) r.pop(); return r; });
     let n = T.length, s;
-    for (; ;) { s = JSON.stringify(Object.assign({}, base, { tx: T.slice(0, n), txTotal: T.length, txDe: n ? T[n - 1][1] : '' })); if (s.length <= lim || n === 0) break; n = Math.max(0, Math.floor(n * Math.min(0.95, lim / s.length * 0.98))); }
+    for (; ;) { s = JSON.stringify(Object.assign({}, base, { tx: T.slice(0, n), txTotal: T.length, txDe: n ? T[n - 1][0] : '' })); if (s.length <= lim || n === 0) break; n = Math.max(0, Math.floor(n * Math.min(0.95, lim / s.length * 0.98))); }
     if (s.length > lim) { const b2 = Object.assign({}, base); delete b2.livro; delete b2.bruto; s = JSON.stringify(Object.assign(b2, { tx: [], txTotal: T.length, txDe: '' })); }
     return { str: s, n };
   }
@@ -82,9 +95,11 @@ const Nucleo = (() => {
     for (const r of txResp) if (r && typeof r.count === 'number' && r.count !== lista(r).length) av.push('Pierre informou ' + r.count + ' transações e enviou ' + lista(r).length + ' em um dos períodos.');
     return av;
   }
-  return { num, dia, pick, h32, enxuto, lista, tx, mesclar, resumos, ymAdd, pacote, divergencias };
+  return { num, dia, pick, h32, enxuto, lista, tx, mesclar, resumos, ymAdd, pacote, divergencias, neutra, recorrentes };
 })();
 
+/** tira das faturas/parcelas as listas de transações embutidas (já estão em tx) e identificadores internos */
+function sem_(o) { return JSON.parse(JSON.stringify(o, (k, v) => k === 'transactions' || k === 'userId' || k === 'itemId' || k === 'connectorImageUrl' || /^[A-Za-z0-9+/=]{40,}$/.test(k) ? undefined : v)); }
 /* ---------------- Pierre Finance (somente GET) ---------------- */
 function pierreGet_(key, tool, q) {
   const qs = Object.keys(q || {}).filter(k => q[k] !== undefined && q[k] !== '').map(k => k + '=' + encodeURIComponent(q[k])).join('&');
@@ -94,7 +109,8 @@ function pierreGet_(key, tool, q) {
     const c = r.getResponseCode(), t = r.getContentText();
     if (c === 200) { try { return JSON.parse(t); } catch (e) { ultimo = tool + ': resposta não-JSON'; continue; } }
     if (c === 401 || c === 403) { let j = {}; try { j = JSON.parse(t); } catch (e) { } throw new Error('Pierre recusou o acesso (' + c + (j.type ? ' · ' + j.type : '') + (j.message ? ' · ' + String(j.message).slice(0, 140) : '') + ')'); }
-    ultimo = tool + ': HTTP ' + c;
+    let det = ''; try { const j = JSON.parse(t); det = [j.error, j.message].filter(Boolean).join(' · '); } catch (e) { }
+    ultimo = tool + ': HTTP ' + c + (det ? ' · ' + String(det).slice(0, 160) : '');
   }
   throw new Error(ultimo);
 }
@@ -174,34 +190,32 @@ function sincronizar_(origem, reqAt) {
     const info = opc('get-api-key-info', {});
     const contasR = G('get-accounts', {}), contas = Nucleo.lista(contasR);
     const saldoR = opc('get-balance', {});
-    // transações: 1ª carga em janelas anuais (5 anos); depois, últimos 120 dias (pega edições de categoria e pendentes)
+    // transações: 1ª carga em janelas semestrais (5 anos; a API aceita no máximo 12 meses por consulta); depois, últimos 120 dias (pega edições de categoria e pendentes)
     const existentes = S.ler(), janelas = [], fimJ = Utilities.formatDate(new Date(Date.now() + 62 * 864e5), TZ, 'yyyy-MM-dd');
-    if (!existentes.length || origem === 'completa') { for (let a = 5; a >= 1; a--) janelas.push([Nucleo.ymAdd(hoje.slice(0, 7), -12 * a) + '-01', Nucleo.ymAdd(hoje.slice(0, 7), -12 * (a - 1)) + '-01']); janelas[janelas.length - 1][1] = fimJ; }
+    if (!existentes.length || origem === 'completa') { for (let a = 10; a >= 1; a--) janelas.push([Nucleo.ymAdd(hoje.slice(0, 7), -6 * a) + '-01', Nucleo.ymAdd(hoje.slice(0, 7), -6 * (a - 1)) + '-01']); janelas[janelas.length - 1][1] = fimJ; }
     else janelas.push([Utilities.formatDate(new Date(Date.now() - 120 * 864e5), TZ, 'yyyy-MM-dd'), fimJ]);
     const txResp = [], novas = [], brutos = new Map();
-    for (const [a, b] of janelas) { const r = G('get-transactions', { startDate: a, endDate: b, includeStatus: 'true', format: 'raw' }); txResp.push(r); for (const t of Nucleo.lista(r)) { const n = Nucleo.tx(t); novas.push(n); brutos.set(n.id, JSON.stringify(Nucleo.enxuto(t))); } }
+    for (const [a, b] of janelas) { const r = G('get-transactions', { startDate: a, endDate: b, includeStatus: 'POSTED,PENDING', format: 'raw' }); txResp.push(r); for (const t of Nucleo.lista(r)) { const n = Nucleo.tx(t); novas.push(n); brutos.set(n.id, JSON.stringify(Nucleo.enxuto(t))); } }
     const res = Nucleo.mesclar(existentes, novas);
     const porId = new Map(existentes.map(e => [e.id, e.row])); res.atual.forEach(x => { x.row = porId.get(x.id); });
     S.gravar(res, brutos, agora);
     const faturas = opc('get-bills', {}), resumoFat = opc('get-bill-summary', {});
     const parcelas = opc('get-installments', { startDate: Nucleo.ymAdd(hoje.slice(0, 7), -24) + '-01', endDate: Nucleo.ymAdd(hoje.slice(0, 7), 36) + '-01' });
-    const lembretes = opc('list-payment-reminders', {}), limites = opc('list-spending-limits', { includeInactive: 'true' });
-    const livro = opc('get-book', { includeAllPeriods: 'false', includeCreditCard: 'true', includeCategories: 'true' });
     avisos.push.apply(avisos, Nucleo.divergencias(contas, saldoR && saldoR.data, txResp, novas.length));
     if (res.suspeitas) avisos.push(res.suspeitas + ' possível(is) duplicidade(s) no próprio Pierre (mesmo dia, valor, descrição e conta com ids diferentes) — mantidas como vieram, marcadas para conferência.');
     const R = Nucleo.resumos(res.todas, hoje.slice(0, 7)), E = Nucleo.enxuto;
     const base = {
       v: 1, at: t0, plano: info ? E(info.data || info.subscription || info.plan || null) : null,
-      contas: E(contas), saldo: saldoR ? E(saldoR.data) : null,
-      faturas: faturas ? E(Nucleo.lista(faturas)) : null, faturaAtual: resumoFat ? E(resumoFat.data || null) : null, faturaObs: resumoFat ? resumoFat.recommendations || '' : '',
-      parcelas: parcelas ? E({ stats: parcelas.data, resumo: parcelas.summary, compras: parcelas.purchases }) : null,
-      lembretes: lembretes ? E(Nucleo.lista(lembretes)) : null, limites: limites ? E(Nucleo.lista(limites)) : null,
+      contas: E(sem_(contas)), saldo: saldoR ? E(saldoR.data) : null,
+      faturas: faturas ? E(sem_(Nucleo.lista(faturas))) : null, faturaAtual: resumoFat ? E(sem_(resumoFat.data || null)) : null, faturaObs: resumoFat ? resumoFat.recommendations || '' : '',
+      parcelas: parcelas ? E(sem_({ resumo: parcelas.summary, compras: parcelas.purchases })) : null,
+      recorrentes: Nucleo.recorrentes(res.todas),
       mensal: R.mensal, catMes: R.catMes,
     };
-    if (livro && JSON.stringify(livro).length < 30000) base.livro = E(livro.data);
-    const pk = Nucleo.pacote(base, res.todas, LIM_FS);
+    const pk = Nucleo.pacote(base, res.todas, LIM_FS, contas.map(c => c.id));
     try { S.backup(F.get(['pierre']).pierre || ''); } catch (e) { avisos.push('backup prévio: ' + e.message); }
     if (pk.n < res.todas.length) avisos.push('No app aparecem as ' + pk.n + ' transações mais recentes (desde ' + (pk.n ? res.todas[pk.n - 1].d : '—') + '); o histórico integral (' + res.todas.length + ') está na planilha privada e nos totais mensais.');
+    const neu = res.todas.filter(Nucleo.neutra).length; if (neu) avisos.push(neu + ' movimentação(ões) entre contas próprias, pagamento de fatura ou aplicação/resgate não contam como receita/despesa.');
     return fim({ ok: avisos.some(a => /: (HTTP|Pierre|resposta)/.test(a)) ? 'parcial' : 'ok', novos: res.novos.length, atual: res.atual.length, iguais: res.iguais, total: res.todas.length, dup: res.suspeitas, contas: contas.length, avisos: avisos.join('\n'), pacote: pk.str });
   } catch (e) {
     return fim({ ok: 'erro', erro: e.message, avisos: avisos.join('\n') });
