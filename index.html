@@ -1437,7 +1437,7 @@ function makeSync({ getLocal, adopt, backend, device, backup }) {
   const st = { rev: 0, updated: 0, blocked: '', lastErr: '' };
   const strip = d => { const o = { ...d }; if (!(d.settings && d.settings.syncSensitive)) delete o.cycle; return o; };
   async function pull() {
-    const cur = await backend.get(); if (cur.wsync !== undefined) S.wsync = cur.wsync; if (cur.pierre !== undefined) { S.pierre = cur.pierre; S.psync = cur.psync; }
+    const cur = await backend.get(); if (cur.wsync !== undefined) S.wsync = cur.wsync; if (cur.pierre !== undefined) { S.pierre = cur.pierre; S.psync = cur.psync; setTimeout(() => { try { PF.conciliar(); } catch (e) { console.warn('conciliação Pierre', e); } }, 1500); }
     if (cur.schema > SCHEMA) { st.blocked = 'schema'; return { ok: false, why: 'schema' }; }
     if (!cur.vg) return { ok: true, changed: false, empty: true };
     if (cur.rev === st.rev && cur.updated === st.updated && st.rev) return { ok: true, changed: false };
@@ -1601,7 +1601,7 @@ function occ(t, ym) {
   const sym = t.date.slice(0, 7);
   if (!t.rec) return sym === ym ? { day: +t.date.slice(8) } : null;
   if (ym < sym || (t.end && ym > t.end)) return null;
-  return { day: Math.min(+t.date.slice(8), daysIn(ym)) };
+  return { day: Math.min(+((t.dias && t.dias[ym]) || t.date.slice(8)), daysIn(ym)) };
 }
 /** mês de fatura de uma compra */
 const invMonth = (b, c) => { const ym = b.date.slice(0, 7); return (c.close && +b.date.slice(8) > c.close) ? ymAdd(ym, 1) : ym; };
@@ -4757,6 +4757,24 @@ function aptSummary() {
   const over = r2((f.curyOver || 0) + f.cxOverSum), k = (l, v, s = '') => `<div class="kpi"><div class="l">${l}</div><div class="n" style="font-size:18px">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
   return `<section class="card s12"><div class="ch"><span class="ttl">Resumo do apartamento</span></div><div class="kpis mt8">${k('Valor do imóvel', Rn(f.value || null), esc(valSrc(a.info)))}${k('Já paguei', f.totalPaid != null ? R(f.totalPaid) : NI, 'Cury + CAIXA')}${k('Vencido', R(over), f.cxOver.length + (f.curyOver ? 1 : 0) ? 'precisa de atenção' : 'nada vencido')}${k('Próximo vencimento', next ? fdate(next.due) : '—', next ? next.who + ' · ' + R(next.val) : '')}${k('Saldo devedor CAIXA', Rn(f.balance), f.balanceDate ? fdate(f.balanceDate) : '')}${k('Obra (CAIXA medido)', kob ? N(kob.measured, 2) + '%' : NI, kob ? 'medição de ' + fdate(kob.date) : '')}</div></section>`;
 }
+/** pendências do apartamento e divisão Gabi × Guilherme (registro informado; status das parcelas acompanha o VIDA) */
+function cAptDivisao() {
+  const dv = D().apt.divisao; if (!dv || !dv.itens) return '';
+  const P = Object.fromEntries(D().apt.parc.map(p => [p.id, p])), T = todayISO();
+  const it = dv.itens.map(id => P[id]).filter(Boolean), pago = it.filter(p => p.paid), venc = it.filter(p => !p.paid && p.due < T), aven = it.filter(p => !p.paid && p.due >= T);
+  const sv = a => sum(a.map(p => +(p.paid ? (p.paidAmt || p.val) : p.val)));
+  return `<section class="card s12"><div class="ch"><span class="ttl">${emo('🤝')} Pendências do apartamento e divisão</span><span class="grow"></span><span class="xs mu">registro de ${fdate(dv.data)}</span></div>
+  <div class="kpis mt12"><div class="kpi"><div class="l">Total das parcelas</div><div class="n">${R(sv(it))}</div><div class="s">${it.length} parcela(s) · Cury e CAIXA</div></div>
+  <div class="kpi"><div class="l">Pago</div><div class="n" style="color:var(--gr)">${R(sv(pago))}</div><div class="s">${pago.length} parcela(s)</div></div>
+  <div class="kpi"><div class="l">Vencido</div><div class="n neg">${R(sv(venc))}</div><div class="s">${venc.length} parcela(s)</div></div>
+  <div class="kpi"><div class="l">A vencer</div><div class="n">${R(sv(aven))}</div><div class="s">${aven.length} parcela(s)</div></div>
+  <div class="kpi"><div class="l">Total pendente</div><div class="n neg">${R(sv(venc) + sv(aven))}</div><div class="s">combinado em ${fdate(dv.data)}: ${R(dv.total)}</div></div></div>
+  <hr class="sep"><div class="mk">Divisão do pendente <small>valor total do apartamento × sua parte</small></div>
+  <div class="list mt8"><div class="li"><div class="n">Guilherme<small>parte inicial ${R(dv.base.gui)} · atualizada após o que já pagou</small></div><div class="v">${R(dv.gui)}</div></div>
+  <div class="li"><div class="n">Gabi (minha parte)<small>parte inicial ${R(dv.base.gabi)} + juros ${R(dv.juros)} (já incluídos no total, atribuídos a mim)</small></div><div class="v neg">${R(dv.gabi)}</div></div></div>
+  <div class="list mt12">${it.map(p => `<div class="li"><div class="n">${esc(p.payer === 'caixa' ? 'CAIXA' : 'Cury')} · ${esc(p.desc)}<small>vence ${fdate(p.due)} · ${p.paid ? 'pago' + (p.paidDate ? ' em ' + fdate(p.paidDate) : '') + (p.conc ? ' · conferido no banco (Pierre)' : '') : p.due < T ? 'vencido' : 'a vencer'}</small></div><div class="v ${p.paid ? '' : p.due < T ? 'neg' : ''}">${R(p.paid ? (p.paidAmt || p.val) : p.val)}</div></div>`).join('')}</div>
+  ${dv.obs ? `<div class="xs mu mt8">${esc(dv.obs)}</div>` : ''}</section>`;
+}
 function aptAccordion(html) {
   if (!html.startsWith('<div class="grid">')) return html;
   const t = document.createElement('div'); t.innerHTML = html; const grid = t.firstElementChild, G = { resumo: [], cury: [], caixa: [], obra: [], parcelas: [], fin: [], docs: [], hist: [] }, intro = [];
@@ -4769,7 +4787,7 @@ function aptAccordion(html) {
   });
   const L = { resumo: 'Resumo', cury: 'Cury', caixa: 'CAIXA', obra: 'Andamento da obra', parcelas: 'Parcelas', fin: 'Financeiro', docs: 'Documentos', hist: 'Histórico' };
   S.aptOpen = S.aptOpen || { resumo: true };
-  return `<div class="grid">${Object.keys(L).map(k => { const body = (k === 'resumo' ? aptSummary() : '') + (k === 'cury' ? intro.join('') : '') + G[k].join(''); return body ? `<details class="acc s12" data-acc="${k}" ${S.aptOpen[k] ? 'open' : ''}><summary>${L[k]}</summary><div class="grid">${body}</div></details>` : ''; }).join('')}</div>`;
+  return `<div class="grid">${Object.keys(L).map(k => { const body = (k === 'resumo' ? aptSummary() + cAptDivisao() : '') + (k === 'cury' ? intro.join('') : '') + G[k].join(''); return body ? `<details class="acc s12" data-acc="${k}" ${S.aptOpen[k] ? 'open' : ''}><summary>${L[k]}</summary><div class="grid">${body}</div></details>` : ''; }).join('')}</div>`;
 }
 document.addEventListener('toggle', e => { const k = e.target && e.target.dataset && e.target.dataset.acc; if (k) { S.aptOpen = S.aptOpen || {}; S.aptOpen[k] = e.target.open; } }, true);
 
@@ -5446,6 +5464,41 @@ const PF = {
   pk: (o, ks) => { for (const k of ks) { const v = k.split('.').reduce((a, p) => a == null ? a : a[p], o); if (v !== undefined && v !== null && v !== '') return v; } return undefined; },
   num: v => { const n = +v; return isFinite(n) ? n : 0; },
   TIPO: { BANK: 'Conta', CHECKING: 'Conta corrente', SAVINGS: 'Poupança', CREDIT: 'Cartão de crédito', CREDIT_CARD: 'Cartão de crédito', INVESTMENT: 'Investimento', LOAN: 'Dívida / financiamento' },
+};
+/** Conciliação automática com o Pierre (roda quando chega sincronização nova; só marca o que tem prova única no banco) */
+PF.conciliar = function () {
+  const d0 = PF.dado(); if (!d0 || isDemo() || !Cloud.uid || PF._conc === d0.at) return; PF._conc = d0.at;
+  const d = Store.real, T = todayISO(), dias = (a, b) => (new Date(a) - new Date(b)) / 864e5, ch = [];
+  const usados = new Set(); const marca = c => c && String(c).split('|').slice(1).join('|');
+  d.tx.forEach(t => Object.values(t.conc || {}).forEach(c => usados.add(marca(c)))); d.apt.parc.forEach(p => p.conc && usados.add(marca(p.conc)));
+  const ptx = (d0.tx || []).filter(x => !x[8] && !(x[6] && /PEND/i.test(x[6]))).map(x => ({ d: x[0], inn: !!x[1], v: +x[2], ds: x[3], k: x[0] + '|' + x[2] + '|' + x[3] }));
+  const achar = (inn, v, a, b, tol) => { const c = ptx.filter(x => x.inn === inn && !usados.has(x.k) && Math.abs(x.v - v) <= tol && x.d >= a && x.d <= b); return c.length === 1 ? c[0] : null; };
+  // lançamentos do VIDA (mês passado e atual) ainda não pagos
+  [ymAdd(curYM(), -1), curYM()].forEach(ym => d.tx.forEach(t => {
+    const o = occ(t, ym); if (!o || (t.paid && t.paid[ym])) return;
+    const prev = ym + '-' + pad(o.day), a = dateAdd(prev, -7), b = dateAdd(prev, 10); if (a > T) return;
+    const x = achar(t.type === 'in', +t.val, a, b, t.type === 'in' ? 1 : 0.009); if (!x) return;
+    usados.add(x.k); t.paid = t.paid || {}; t.paid[ym] = x.d; t.conc = t.conc || {}; t.conc[ym] = 'pierre|' + x.k; t.updatedAt = Date.now(); ch.push(t.desc);
+  }));
+  // parcelas do apartamento ainda não pagas
+  d.apt.parc.forEach(p => {
+    if (p.paid || p.paidBy === 'caixa' || p.due > dateAdd(T, 15)) return;
+    const x = achar(false, +p.val, dateAdd(p.due, -15), dateAdd(p.due, 60), 0.009); if (!x) return;
+    usados.add(x.k); Object.assign(p, { paid: true, paidDate: x.d, paidAmt: x.v, status: 'Paga', conc: 'pierre|' + x.k, updatedAt: Date.now() }); ch.push(p.desc);
+  });
+  // cartões vinculados ao Pierre: limite, fechamento, vencimento e fatura aberta
+  const fa = (d0.faturaAtual && d0.faturaAtual.accounts) || [];
+  d.cards.forEach(c => {
+    const f = fa.find(x => x.id === c.pierreId); if (!f) return;
+    const due = +String(f.due_date || '').slice(8, 10), lim = +f.credit_limit, cl = +f.closing_day;
+    if (lim && c.limit !== lim) { c.limit = lim; ch.push(c.name + ' limite'); } if (cl && c.close !== cl) { c.close = cl; ch.push(c.name + ' fechamento'); } if (due && c.due !== due) { c.due = due; ch.push(c.name + ' vencimento'); }
+    const ym = String(f.due_date || '').slice(0, 7), v = Math.round(+f.current_bill_amount * 100) / 100; if (!ym || ym < curYM()) return;
+    const id = 'pf-' + c.id + '-' + ym, b = d.buys.find(x => x.id === id), manual = d.buys.some(x => x.card === c.id && x.id !== id && invMonth(x, c) === ym);
+    if (manual) return;
+    if (!b && v > 0) { d.buys.push({ id, card: c.id, desc: 'Fatura aberta (Pierre, estimada)', val: v, date: ym + '-01', n: 1, cat: 'cartao', updatedAt: Date.now() }); ch.push(c.name + ' fatura'); }
+    else if (b && b.val !== v) { b.val = v; b.updatedAt = Date.now(); ch.push(c.name + ' fatura'); }
+  });
+  if (ch.length) { commit('Conciliado com o Pierre: ' + ch.length + ' item(ns)'); }
 };
 function vPierre() {
   const st = S.psync || null, d = PF.dado(), pk = PF.pk, ym = S.ym, MES = MONTHS[+ym.slice(5) - 1].toLowerCase();
